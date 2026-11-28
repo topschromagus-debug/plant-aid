@@ -1,63 +1,66 @@
 // ============================================================
-// PlantTipsSeeder.js
-// Seeds the plantTips Firestore collection from local data.
-// Uses count-based threshold — won't re-seed if data exists.
-// Mirrors the pattern used in PlantSeeder.js.
+// PlantTipSeeder.js
+// Seeds the `plantTips` Firestore collection from ./data.js.
+//
+// Safe to run again and again:
+//   1. Each tip uses its slug as the doc ID, so re-running updates
+//      the text in place (no duplicates). Existing view counts and
+//      createdAt are kept.
+//   2. After every tip is written, tips that are no longer in
+//      data.js (e.g. the old long-winded ones) are deleted.
+//      If any write failed, nothing is deleted.
+//
+// Does NOT run automatically.
 // ============================================================
 
 import {
   collection,
-  addDoc,
-  getCountFromServer,
+  doc,
+  setDoc,
+  getDocs,
+  writeBatch,
   serverTimestamp,
 } from 'firebase/firestore';
 
 import { db } from '../../../firebase/firebase';
-
-// ── Import your local tips data ──────────────────────────────
-// Create this file at src/features/tips/seeder/data.js
-// Shape: export default [ { title, slug, summary, content,
-//   category, difficulty, imageUrl, tags, relatedPlants,
-//   views, featured }, ... ]
-import {tipsData }from './data';
-
-// ── Guard threshold ───────────────────────────────────────────
-// If plantTips already has more than this many docs, skip seeding.
-// Set higher than any manually added docs you want to coexist with.
-const EXISTING_DOC_THRESHOLD = 2;
+import { tipsData } from './data';
 
 const TIPS_COLLECTION = 'plantTips';
+const BATCH_LIMIT = 400;
 
-
-// ─────────────────────────────────────────────────────────────
-// seedPlantTips
-// ─────────────────────────────────────────────────────────────
+let seedInProgress = false;
 
 /**
- * Seeds the plantTips collection from local data.js.
- * Skips if the collection already has more than EXISTING_DOC_THRESHOLD docs.
+ * Seeds / refreshes the plantTips collection from local data.js.
  *
  * @returns {Promise<string>}  – human-readable status message
  */
 export async function seedPlantTips() {
-  // 1. Count existing docs
-  const snap  = await getCountFromServer(collection(db, TIPS_COLLECTION));
-  const count = snap.data().count;
+  if (seedInProgress) return 'Seed already in progress…';
 
-  if (count > EXISTING_DOC_THRESHOLD) {
-    console.log(`[PlantTipsSeeder] Skipping — ${count} docs already exist.`);
-    return `Already seeded (${count} tips found). Nothing written.`;
-  }
+  seedInProgress = true;
+  try {
+    // 0. Sanity check the data before touching Firestore
+    const slugs = tipsData.map((t) => t.slug);
+    const dupes = slugs.filter((s, i) => !s || slugs.indexOf(s) !== i);
+    if (tipsData.length === 0 || dupes.length > 0) {
+      const message = 'Seed aborted: tips data is empty or has missing/duplicate slugs.';
+      console.error(`[PlantTipsSeeder] ${message}`);
+      return message;
+    }
+    const keep = new Set(slugs);
 
-  // 2. Seed each tip
-  let seeded = 0;
-  const errors = [];
+    // 1. Upsert every tip
+    const existing = await getDocs(collection(db, TIPS_COLLECTION));
+    const existingIds = new Set(existing.docs.map((d) => d.id));
 
-  for (const tip of tipsData) {
-    try {
-      await addDoc(collection(db, TIPS_COLLECTION), {
+    let seeded = 0;
+    const errors = [];
+
+    for (const tip of tipsData) {
+      const fields = {
         title:         tip.title         ?? '',
-        slug:          tip.slug          ?? '',
+        slug:          tip.slug,
         summary:       tip.summary       ?? '',
         content:       tip.content       ?? '',
         category:      tip.category      ?? 'General',
@@ -65,21 +68,42 @@ export async function seedPlantTips() {
         imageUrl:      tip.imageUrl      ?? '',
         tags:          tip.tags          ?? [],
         relatedPlants: tip.relatedPlants ?? [],
-        views:         tip.views         ?? 0,
         featured:      tip.featured      ?? false,
-        createdAt:     serverTimestamp(),
-      });
-      seeded++;
-    } catch (err) {
-      console.error(`[PlantTipsSeeder] Failed to seed "${tip.title}":`, err);
-      errors.push(tip.title);
+      };
+      try {
+        const ref = doc(db, TIPS_COLLECTION, tip.slug);
+        if (existingIds.has(tip.slug)) {
+          // keep views + createdAt of tips that already exist
+          await setDoc(ref, fields, { merge: true });
+        } else {
+          await setDoc(ref, { ...fields, views: tip.views ?? 0, createdAt: serverTimestamp() });
+        }
+        seeded++;
+      } catch (err) {
+        console.error(`[PlantTipsSeeder] Failed to seed "${tip.title}":`, err);
+        errors.push(tip.title);
+      }
     }
+
+    // 2. Remove old tips that are not in data.js anymore
+    let removed = 0;
+    if (errors.length === 0) {
+      const stale = existing.docs.filter((d) => !keep.has(d.id));
+      removed = stale.length;
+      for (let i = 0; i < stale.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        stale.slice(i, i + BATCH_LIMIT).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+
+    const message = errors.length > 0
+      ? `Seeded ${seeded}/${tipsData.length} tips. Failed: ${errors.join(', ')}. Old tips were kept.`
+      : `Seeded ${seeded} tips, removed ${removed} old tips. ✅`;
+
+    console.log(`[PlantTipsSeeder] ${message}`);
+    return message;
+  } finally {
+    seedInProgress = false;
   }
-
-  const message = errors.length > 0
-    ? `Seeded ${seeded}/${tipsData.length} tips. Failed: ${errors.join(', ')}`
-    : `Successfully seeded ${seeded} tips into plantTips. ✅`;
-
-  console.log(`[PlantTipsSeeder] ${message}`);
-  return message;
 }

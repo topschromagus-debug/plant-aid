@@ -12,6 +12,7 @@ import { FaGoogle, FaGithub } from 'react-icons/fa';
 import { PiSpinnerGap } from 'react-icons/pi';
 import { useAuth } from '../../Service/AuthContext';
 import { logLoginActivity } from '../../Service/LoginHistory';
+import TermsModal from '../../../Setting/components/TermsModal';
 
 export default function Login() {
   const { login, loginWithGoogle, loginWithGithub, authError, clearError, currentUser } = useAuth();
@@ -22,6 +23,7 @@ export default function Login() {
   const [remember,     setRemember]     = useState(false);
   const [isLoading,    setIsLoading]    = useState(false);
   const [animateIn,    setAnimateIn]    = useState(false);
+  const [showTerms,    setShowTerms]    = useState(false);
 
   const navigate = useNavigate();
 
@@ -230,6 +232,17 @@ export default function Login() {
               <span>GitHub</span>
             </button>
           </div>
+
+          <p className="text-xs text-zinc-400 text-center leading-relaxed">
+            By signing in, you agree to our{' '}
+            <button
+              type="button"
+              onClick={() => setShowTerms(true)}
+              className="text-emerald-700 font-semibold hover:underline underline-offset-4"
+            >
+              Terms &amp; Conditions
+            </button>
+          </p>
         </form>
 
         {/* Footer */}
@@ -245,6 +258,8 @@ export default function Login() {
           </p>
         </footer>
       </main>
+
+      <TermsModal isOpen={showTerms} onClose={() => setShowTerms(false)} />
 
       {/* Visual Accent */}
       <div className="fixed bottom-12 right-12 hidden lg:block max-w-[220px] opacity-40">

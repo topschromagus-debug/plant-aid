@@ -4,11 +4,12 @@
 // The plant catalog itself lives in ./data.js (plantsData) —
 // this file only handles the Firebase side.
 //
-// Fresh-start seeding (wipe + rebuild) — safe to click again:
-//   1. Deletes every existing doc in `plants`, so a re-run never
-//      duplicates and removed entries disappear.
-//   2. Inserts the full plantsData list with deterministic slug
-//      IDs, so userPlants references (plantId) stay valid.
+// Safe re-seeding — can be run again and again:
+//   1. Writes the full plantsData list with deterministic slug
+//      IDs (overwrites in place), so a re-run never duplicates and
+//      userPlants references (plantId) stay valid.
+//   2. Then deletes docs that are no longer in plantsData — but only
+//      if every write succeeded, so a failure never empties the list.
 //   3. A module-level in-flight guard blocks concurrent runs.
 //
 // Does NOT run automatically — only called by the Seed button
@@ -85,26 +86,29 @@ export async function seedPlants({ onProgress } = {}) {
 
   seedInProgress = true;
   try {
-    // ── 1. Fresh start: delete everything currently in Firestore ──
-    const snapshot = await getDocs(collection(db, 'plants'));
-    const cleared = snapshot.size;
-
-    for (let i = 0; i < snapshot.docs.length; i += BATCH_LIMIT) {
-      const batch = writeBatch(db);
-      snapshot.docs
-        .slice(i, i + BATCH_LIMIT)
-        .forEach((d) => batch.delete(d.ref));
-      await batch.commit();
+    // ── 0. Sanity check the catalog before touching Firestore ──
+    const ids = plantsData.map((p) => slugify(p.name));
+    const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+    if (plantsData.length === 0 || dupes.length > 0 || ids.some((id) => !id)) {
+      const message = plantsData.length === 0
+        ? 'Seed aborted: data.js is empty.'
+        : `Seed aborted: duplicate or empty plant names in data.js (${[...new Set(dupes)].join(', ') || 'empty name'}).`;
+      console.error(`[PlantSeeder] ${message}`);
+      return {
+        total: plantsData.length, cleared: 0, imported: 0, updated: 0, skipped: 0,
+        errors: [], message,
+      };
     }
+    const keepIds = new Set(ids);
 
-    // ── 2. Insert the full catalog fresh ───────────────────
+    // ── 1. Write the full catalog first (setDoc overwrites by slug) ──
     let imported = 0;
     const errors = [];
 
     for (let i = 0; i < plantsData.length; i++) {
       const plant = plantsData[i];
       try {
-        await setDoc(doc(db, 'plants', slugify(plant.name)), {
+        await setDoc(doc(db, 'plants', ids[i]), {
           ...plant,
           createdAt: Timestamp.now(),
         });
@@ -116,14 +120,31 @@ export async function seedPlants({ onProgress } = {}) {
       }
     }
 
+    // ── 2. Only if EVERYTHING was written, remove plants that are
+    //       no longer in the catalog (old vegetables, trees, …).
+    //       If any write failed we keep the old docs, so the
+    //       directory is never left empty or half-deleted. ──
+    let cleared = 0;
+    if (errors.length === 0) {
+      const snapshot = await getDocs(collection(db, 'plants'));
+      const stale = snapshot.docs.filter((d) => !keepIds.has(d.id));
+      cleared = stale.length;
+
+      for (let i = 0; i < stale.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        stale.slice(i, i + BATCH_LIMIT).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+
     // ── 3. Result message ──────────────────────────────────
     let message;
     if (errors.length === plantsData.length) {
       message = 'Seed failed for every plant — check Firestore rules and that you are signed in.';
     } else if (errors.length > 0) {
-      message = `Fresh seed: cleared ${cleared}, inserted ${imported} of ${plantsData.length} — ${errors.length} failed (see console).`;
+      message = `Seed: wrote ${imported} of ${plantsData.length}, ${errors.length} failed (see console). Old plants were kept.`;
     } else {
-      message = `Fresh seed complete: cleared ${cleared}, inserted ${imported} of ${plantsData.length}. No duplicates. ✅`;
+      message = `Seed complete: wrote ${imported} of ${plantsData.length}, removed ${cleared} old plants. No duplicates. ✅`;
     }
 
     console.log(`[PlantSeeder] ${message}`);

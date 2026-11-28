@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../Service/AuthContext';
+import { sendVerificationCode } from '../../Service/EmailVerification';
+import VerifyEmailModal from '../components/VerifyEmailModal';
+import TermsModal from '../../../Setting/components/TermsModal';
 
 import { MdEco, MdError, MdPerson, MdMail, MdLock, MdArrowForward, MdLocalFlorist, MdCheckCircle } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
@@ -93,6 +96,9 @@ export default function Register() {
   const [mouseOffset,   setMouseOffset]   = useState({ x: 0, y: 0 });
   // ✅ New — controls the success modal
   const [showSuccess,   setShowSuccess]   = useState(false);
+  // Email verification — { code, expiresAt } once a code has been sent
+  const [pendingVerify, setPendingVerify] = useState(null);
+  const [showTerms,     setShowTerms]     = useState(false);
 
   const navigate = useNavigate();
 
@@ -145,13 +151,30 @@ export default function Register() {
       return;
     }
 
+    // Step 1 — email a 6-digit code. The account is only created
+    // after the user types it correctly (see handleVerified).
     setIsProcessing(true);
     try {
-      await register(fullName.trim(), email.trim(), password);
+      const sent = await sendVerificationCode(email.trim(), fullName.trim());
+      setPendingVerify(sent);
+    } catch (err) {
+      console.error('EmailJS error:', err);
+      setLocalError('We could not send the verification email. Check the address and try again.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Step 2 — code confirmed: now create the account
+  const handleVerified = async () => {
+    setPendingVerify(null);
+    setIsProcessing(true);
+    try {
+      await register(formData.fullName.trim(), formData.email.trim(), formData.password);
       // ✅ Show success modal instead of redirecting to dashboard
       setShowSuccess(true);
     } catch {
-      // authError is set in context
+      // authError is set in context and shown in the form banner
     } finally {
       setIsProcessing(false);
     }
@@ -292,7 +315,13 @@ export default function Register() {
               />
               <label className="text-sm text-[#47464a] cursor-pointer select-none" htmlFor="terms">
                 I agree to the{' '}
-                <a className="text-[#1b6b51] font-semibold hover:underline" href="#terms">Terms and Conditions</a>
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); setShowTerms(true); }}
+                  className="text-[#1b6b51] font-semibold hover:underline"
+                >
+                  Terms and Conditions
+                </button>
               </label>
             </div>
 
@@ -302,7 +331,7 @@ export default function Register() {
               type="submit" disabled={isProcessing}
             >
               {isProcessing ? (
-                <><div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent" /><span>Processing…</span></>
+                <><div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent" /><span>Please wait…</span></>
               ) : (
                 <><span>Get Started</span><MdArrowForward className="w-5 h-5" /></>
               )}
@@ -363,6 +392,20 @@ export default function Register() {
           <MdLocalFlorist className="text-[#1b6b51] w-28 h-28" />
         </div>
       </div>
+
+      {/* Terms & Conditions (shared with Settings) */}
+      <TermsModal isOpen={showTerms} onClose={() => setShowTerms(false)} />
+
+      {/* Email verification — asks for the 6-digit code */}
+      {pendingVerify && (
+        <VerifyEmailModal
+          email={formData.email.trim()}
+          name={formData.fullName.trim()}
+          initial={pendingVerify}
+          onVerified={handleVerified}
+          onCancel={() => setPendingVerify(null)}
+        />
+      )}
 
       {/* ✅ Success Modal — renders after successful registration */}
       {showSuccess && <SuccessModal onRedirect={handleRedirectToLogin} />}

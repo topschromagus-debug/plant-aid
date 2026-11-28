@@ -1,5 +1,6 @@
 import{ useState, useEffect } from 'react';
 import {Modal} from './index'
+import SafeAvatar from '../../../components/SafeAvatar'
 import {
   updateUserProfile,
 } from '../services/Setting';
@@ -62,7 +63,6 @@ export default function ProfileModal({ isOpen, onClose, profile, uid, onProfileS
     setError(null);
   };
 
-  const initial = (form.name || 'U')[0].toUpperCase();
 
   const fields = [
     { label: 'Full Name', icon: MdPersonOutline, key: 'name'     },
@@ -76,12 +76,13 @@ export default function ProfileModal({ isOpen, onClose, profile, uid, onProfileS
       <div className="space-y-3 pb-2">
         {/* Avatar */}
         <div className="flex items-center gap-4 mb-1">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#a6f2d1] flex items-center justify-center text-xl sm:text-2xl font-bold text-[#1b6b51] flex-shrink-0 overflow-hidden">
-            {profile?.photoURL
-              ? <img src={profile.photoURL} alt="avatar" className="w-full h-full object-cover" />
-              : initial
-            }
-          </div>
+          <SafeAvatar
+            photoURL={profile?.photoURL}
+            name={form.name}
+            email={profile?.email}
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#a6f2d1]"
+            textClassName="text-xl sm:text-2xl font-bold text-[#1b6b51]"
+          />
           <div>
             <p className="text-sm font-bold text-black">{form.name || 'PlantAid User'}</p>
             <p className="text-xs text-[#47464a]">PlantAid Member</p>

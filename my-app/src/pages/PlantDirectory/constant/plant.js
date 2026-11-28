@@ -1,1 +1,1 @@
-export const CATEGORIES = ['All Plants', 'Herbal', 'Vegetables', 'Succulents', 'Flowering', 'Foliage', 'Fruit Trees', 'Ornamental', 'Other'];
+export const CATEGORIES = ['All Plants', 'Herbal', 'Succulents', 'Flowering', 'Foliage', 'Ornamental'];

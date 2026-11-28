@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { MdFeedback, MdStar, MdStarBorder, MdSend, MdClose } from 'react-icons/md';
+import { MdFeedback, MdClose } from 'react-icons/md';
 
 import {
   MdAccountCircle,
@@ -13,6 +13,7 @@ import { FaJournalWhills, FaTasks, FaUserAstronaut } from 'react-icons/fa';
 
 
 import {FeedbackModal} from './index'
+import SafeAvatar from './SafeAvatar'
 
 
 export default function ProfileDropdown() {
@@ -40,16 +41,6 @@ export default function ProfileDropdown() {
   const displayName  = userProfile?.name     || currentUser?.displayName || 'User';
   const displayEmail = userProfile?.email    || currentUser?.email       || '';
   const photoURL     = userProfile?.photoURL || currentUser?.photoURL    || null;
-  const initials     = displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
-
-  const AvatarCircle = ({ size = 'w-10 h-10' }) => (
-    <div className={`${size} rounded-full bg-emerald-100 flex items-center justify-center overflow-hidden border border-zinc-200 shrink-0`}>
-      {photoURL
-        ? <img alt={displayName} className="w-full h-full object-cover" src={photoURL} />
-        : <span className="text-sm font-extrabold text-emerald-700">{initials}</span>
-      }
-    </div>
-  );
 
   const navItems = [
     { label: 'View Profile',    icon: <MdAccountCircle className="text-zinc-400 group-hover:text-emerald-600 transition-colors text-[20px]" />, path: '/profile' },
@@ -69,10 +60,12 @@ export default function ProfileDropdown() {
         aria-label="Profile menu"
         aria-expanded={open}
       >
-        {photoURL
-          ? <img alt={displayName} className="w-full h-full object-cover" src={photoURL} />
-          : <span className="text-sm font-extrabold text-emerald-700">{initials}</span>
-        }
+        <SafeAvatar
+          photoURL={photoURL}
+          name={displayName}
+          email={displayEmail}
+          className="w-full h-full rounded-full bg-emerald-100"
+        />
       </button>
 
       {open && (
@@ -108,7 +101,12 @@ export default function ProfileDropdown() {
 
             {/* User info */}
             <div className="px-4 py-4 border-b border-zinc-100 flex items-center gap-3 flex-shrink-0">
-              <AvatarCircle />
+              <SafeAvatar
+                photoURL={photoURL}
+                name={displayName}
+                email={displayEmail}
+                className="w-10 h-10 rounded-full bg-emerald-100 border border-zinc-200"
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-zinc-900 truncate">{displayName}</p>
                 <p className="text-xs text-zinc-400 truncate">{displayEmail}</p>

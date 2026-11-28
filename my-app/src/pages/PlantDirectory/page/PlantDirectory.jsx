@@ -3,10 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
 import {loadDirectoryData, togglePlantInGarden,inferCategory,} from '../services/PlantService';
-import { seedPlants } from '../seeder/Plantseeder';
 import { MdSearch} from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
-import { FaSeedling } from 'react-icons/fa6';
 import {CATEGORIES} from '../constant/plant'
 
 import {EmptyState,GardenBadge,Pagination,PlantRow,Toast} from '../components/index'
@@ -50,8 +48,6 @@ export default function PlantDirectory() {
     setCurrentPage(page);
     listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
-
-  // ── SEED BUTTON (dev tool) — REMOVE AFTER SEEDING ─────────
 
 
   useEffect(() => {
@@ -164,8 +160,6 @@ export default function PlantDirectory() {
               Explore and discover new specimens for your collection.
             </p>
           </div>
-=
-      
         </header>
 
         {/* Error Banner */}

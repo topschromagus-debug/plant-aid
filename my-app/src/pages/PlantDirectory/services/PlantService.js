@@ -247,14 +247,11 @@ export function inferCategory(plant) {
   const name = (plant.name ?? '').toLowerCase();
   const desc = (plant.description ?? '').toLowerCase();
 
-  if (/basil|mint|rosemary|thyme|oregano|cilantro|parsley/.test(name)) return 'Herbal';
-  if (/tomato|pepper|eggplant|squash|cucumber|carrot|lettuce|spinach|cabbage/.test(name)) return 'Vegetables';
-  if (/aloe|cactus|succulent|echeveria|haworthia|sedum/.test(name)) return 'Succulents';
-  if (/rose|lavender|sunflower|orchid|jasmine|lily|chrysanthemum|tulip/.test(name)) return 'Flowering';
-  if (/monstera|pothos|fern|palm|philodendron|snake|dracaena|calathea|rubber/.test(name)) return 'Foliage';
-  if (/mango|banana|citrus|lemon|orange|guava|papaya|avocado/.test(name)) return 'Fruit Trees';
+  if (/basil|mint|oregano|lemongrass|pandan|ginger|turmeric|sambong/.test(name)) return 'Herbal';
+  if (/aloe|cactus|succulent|haworthia|sedum|jade/.test(name)) return 'Succulents';
+  if (/rose|sunflower|orchid|jasmine|sampaguita|hibiscus|gardenia|marigold|zinnia/.test(name)) return 'Flowering';
+  if (/monstera|pothos|fern|palm|philodendron|snake|calathea|rubber/.test(name)) return 'Foliage';
   if (desc.includes('herb')) return 'Herbal';
-  if (desc.includes('vegetable')) return 'Vegetables';
   if (desc.includes('flower') || desc.includes('bloom')) return 'Flowering';
   return 'Other';
 }
