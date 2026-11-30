@@ -1,4 +1,3 @@
-export {default as AccentCard} from './AccentCard'
 export {default as AllTipsGrid} from './AllTipsGrid'
 export {default as CarouselTipCard} from './CarouselTipCard'
 export {default as DeepDiveModal} from './DeepDiveModal'

@@ -13,7 +13,7 @@ import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
 import { fetchFeaturedTips, fetchTipsByCategory, incrementTipViews } from '../services/PlantTip';
 import {CATEGORY_ICONS,CAROUSEL_CATEGORIES} from '../constant/tip'
 
-import {AccentCard,AllTipsGrid,CarouselTipCard,DeepDiveModal} from '../components/index'
+import {AllTipsGrid,CarouselTipCard,DeepDiveModal} from '../components/index'
 export default function PlantTipsSlider() {
   const carouselRef = useRef(null);
 
@@ -198,7 +198,6 @@ export default function PlantTipsSlider() {
                       {tips.map((tip) => (
                         <CarouselTipCard key={tip.id} tip={tip} onDeepDive={handleDeepDive} />
                       ))}
-                      <AccentCard />
                     </>
                   )
                 }

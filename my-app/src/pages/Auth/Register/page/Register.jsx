@@ -4,8 +4,9 @@ import { useAuth } from '../../Service/AuthContext';
 import { sendVerificationCode } from '../../Service/EmailVerification';
 import VerifyEmailModal from '../components/VerifyEmailModal';
 import TermsModal from '../../../Setting/components/TermsModal';
+import { checkPassword, getStrength, PASSWORD_POLICY_MESSAGE } from '../../Service/passwordRules';
 
-import { MdEco, MdError, MdPerson, MdMail, MdLock, MdArrowForward, MdLocalFlorist, MdCheckCircle } from 'react-icons/md';
+import { MdEco, MdError, MdPerson, MdMail, MdLock, MdArrowForward, MdLocalFlorist, MdCheckCircle, MdRadioButtonUnchecked } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 
 // ─────────────────────────────────────────────────────────────
@@ -142,8 +143,8 @@ export default function Register() {
       setLocalError('Passwords do not match. Please check again.');
       return;
     }
-    if (password.length < 6) {
-      setLocalError('Password must be at least 6 characters.');
+    if (!checkPassword(password).isValid) {
+      setLocalError(PASSWORD_POLICY_MESSAGE);
       return;
     }
     if (!terms) {
@@ -304,6 +305,36 @@ export default function Register() {
                 </div>
               </div>
             </div>
+
+            {/* Password strength + requirements */}
+            {(activeFields.password || formData.password) && (() => {
+              const { results } = checkPassword(formData.password);
+              const { label, level } = getStrength(formData.password);
+              const barColors = ['bg-[#ba1a1a]', 'bg-amber-500', 'bg-[#1b6b51]', 'bg-[#1b6b51]'];
+              const textColors = ['text-[#ba1a1a]', 'text-amber-600', 'text-[#1b6b51]', 'text-[#1b6b51]'];
+              return (
+                <div className="bg-[#f4f2fd] border border-[#c8c5ca]/60 rounded-xl p-4 space-y-3">
+                  {formData.password && (
+                    <div className="space-y-1.5">
+                      <div className="flex gap-1.5">
+                        {[0, 1, 2].map((i) => (
+                          <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= level ? barColors[level] : 'bg-[#c8c5ca]/50'}`} />
+                        ))}
+                      </div>
+                      <p className={`text-xs font-semibold ${textColors[level]}`}>Password strength: {label}</p>
+                    </div>
+                  )}
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                    {results.map((r) => (
+                      <li key={r.id} className={`flex items-center gap-1.5 text-xs ${r.passed ? 'text-[#1b6b51]' : 'text-[#78767b]'}`}>
+                        {r.passed ? <MdCheckCircle className="w-4 h-4 flex-shrink-0" /> : <MdRadioButtonUnchecked className="w-4 h-4 flex-shrink-0" />}
+                        <span>{r.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
 
             {/* Terms */}
             <div className="flex items-center gap-3 py-2">

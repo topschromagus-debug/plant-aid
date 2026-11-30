@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Service/AuthContext';
+import { checkPassword, PASSWORD_POLICY_MESSAGE } from '../../Service/passwordRules';
 
 export default function ResetConfirm({ oobCodeProp = null }) {
   const [searchParams] = useSearchParams();
@@ -37,8 +38,8 @@ export default function ResetConfirm({ oobCodeProp = null }) {
     e.preventDefault();
     setError('');
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!checkPassword(password).isValid) {
+      setError(PASSWORD_POLICY_MESSAGE);
       return;
     }
 
