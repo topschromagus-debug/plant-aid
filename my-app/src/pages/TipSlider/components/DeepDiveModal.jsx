@@ -2,6 +2,8 @@ import {  useEffect } from 'react';
 import { MdClose,MdRemoveRedEye,} from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import {CATEGORY_ICONS,DIFFICULTY_CONFIG} from '../constant/tip'
+import { VideoRecommendations } from '../../../components/video';
+import { TIP_CATEGORY_TOPIC } from '../../../constant/videoTopics';
 
 export default function DeepDiveModal({ tip, onClose }) {
   const Icon       = CATEGORY_ICONS[tip.category] || IoLeaf;
@@ -88,6 +90,16 @@ export default function DeepDiveModal({ tip, onClose }) {
               <p className="text-sm text-[#47464a] leading-relaxed whitespace-pre-line">{tip.content}</p>
             </div>
           )}
+
+          {/* Related YouTube videos (lazy, third-party) */}
+          <VideoRecommendations
+            compact
+            title="Watch and Learn"
+            subtitle={tip.relatedPlants?.[0] ? `${tip.category} videos for ${tip.relatedPlants[0]}` : `${tip.category} gardening videos`}
+            type={tip.relatedPlants?.[0] ? 'plant' : 'topic'}
+            topic={TIP_CATEGORY_TOPIC[tip.category] || 'general'}
+            plant={tip.relatedPlants?.[0]}
+          />
 
           {/* Tags */}
           {tip.tags?.length > 0 && (

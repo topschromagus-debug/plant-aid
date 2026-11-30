@@ -52,3 +52,107 @@ body {
           from { opacity: 0; }
           to   { opacity: 1; }
         }
+/* ============================================================
+   6. Dark theme (Light / Dark / System — see context/ThemeContext.jsx)
+   Many screens use fixed light-palette utility classes. These rules remap them
+   when <html class="dark">. Every rule skips elements that already declare their
+   own `dark:` utility for that property, so explicit dark styling always wins.
+   ============================================================ */
+html { color-scheme: light; }
+:root.dark { color-scheme: dark; --color-surface: #0f0f0f; --color-ink: #f4f4f5; --color-muted: #b0b0b8; --color-line: #3f3f46; --color-lav: #26262b; }
+:root.dark body { background: #0f0f0f; color: #f4f4f5; }
+:root.dark ::placeholder { color: #75757e; }
+:root.dark ::selection { background: rgba(52,211,153,.3); }
+:root.dark input, :root.dark textarea, :root.dark select { color-scheme: dark; }
+
+:where(.dark) [class~="bg-white"]:not([class*="dark:bg-"]):not([class~="shadow"]) { background-color: #1c1c1f; }
+:where(.dark) [class~="bg-[#fbf8ff]"]:not([class*="dark:bg-"]) { background-color: #0f0f0f; }
+:where(.dark) [class~="bg-[#f4f2fd]"]:not([class*="dark:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="bg-[#eeedf7]"]:not([class*="dark:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="bg-[#f0eff9]"]:not([class*="dark:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="bg-[#e8e7f1]"]:not([class*="dark:bg-"]) { background-color: #2e2e34; }
+:where(.dark) [class~="bg-zinc-50"]:not([class*="dark:bg-"]) { background-color: #202024; }
+:where(.dark) [class~="bg-zinc-50/60"]:not([class*="dark:bg-"]) { background-color: #202024; }
+:where(.dark) [class~="bg-zinc-100"]:not([class*="dark:bg-"]) { background-color: #27272a; }
+:where(.dark) [class~="bg-zinc-200"]:not([class*="dark:bg-"]) { background-color: #3f3f46; }
+:where(.dark) [class~="bg-[#e8f8f1]"]:not([class*="dark:bg-"]) { background-color: rgba(52,211,153,.12); }
+:where(.dark) [class~="bg-[#f0faf5]"]:not([class*="dark:bg-"]) { background-color: rgba(52,211,153,.10); }
+:where(.dark) [class~="bg-[#e6f9f1]"]:not([class*="dark:bg-"]) { background-color: rgba(52,211,153,.12); }
+:where(.dark) [class~="bg-[#a6f2d1]"]:not([class*="dark:bg-"]) { background-color: rgba(52,211,153,.22); }
+:where(.dark) [class~="bg-emerald-50"]:not([class*="dark:bg-"]) { background-color: rgba(16,185,129,.12); }
+:where(.dark) [class~="bg-emerald-100"]:not([class*="dark:bg-"]) { background-color: rgba(16,185,129,.20); }
+:where(.dark) [class~="bg-red-50"]:not([class*="dark:bg-"]) { background-color: rgba(239,68,68,.12); }
+:where(.dark) [class~="bg-red-100"]:not([class*="dark:bg-"]) { background-color: rgba(239,68,68,.20); }
+:where(.dark) [class~="bg-amber-50"]:not([class*="dark:bg-"]) { background-color: rgba(245,158,11,.12); }
+:where(.dark) [class~="bg-orange-50"]:not([class*="dark:bg-"]) { background-color: rgba(249,115,22,.12); }
+:where(.dark) [class~="bg-sky-50"]:not([class*="dark:bg-"]) { background-color: rgba(14,165,233,.12); }
+:where(.dark) [class~="bg-lime-50"]:not([class*="dark:bg-"]) { background-color: rgba(132,204,22,.12); }
+:where(.dark) [class~="bg-purple-50"]:not([class*="dark:bg-"]) { background-color: rgba(168,85,247,.12); }
+:where(.dark) [class~="bg-yellow-50"]:not([class*="dark:bg-"]) { background-color: rgba(234,179,8,.12); }
+:where(.dark) [class~="bg-black"]:not([class*="dark:bg-"]):not([class*="overflow-hidden"]):not([class*="aspect-video"]),
+:where(.dark) [class~="bg-[#1a1b22]"]:not([class*="dark:bg-"]):not([class*="overflow-hidden"]):not([class*="aspect-video"]) { background-color: #1b6b51; }
+:where(.dark) [class~="text-black"]:not([class*="dark:text-"]) { color: #fafafa; }
+:where(.dark) [class~="text-[#1a1b22]"]:not([class*="dark:text-"]) { color: #f4f4f5; }
+:where(.dark) [class~="text-zinc-900"]:not([class*="dark:text-"]) { color: #f4f4f5; }
+:where(.dark) [class~="text-zinc-800"]:not([class*="dark:text-"]) { color: #e4e4e7; }
+:where(.dark) [class~="text-zinc-700"]:not([class*="dark:text-"]) { color: #d4d4d8; }
+:where(.dark) [class~="text-zinc-600"]:not([class*="dark:text-"]) { color: #b4b4bc; }
+:where(.dark) [class~="text-zinc-500"]:not([class*="dark:text-"]) { color: #a1a1aa; }
+:where(.dark) [class~="text-neutral-900"]:not([class*="dark:text-"]) { color: #f4f4f5; }
+:where(.dark) [class~="text-[#47464a]"]:not([class*="dark:text-"]) { color: #b0b0b8; }
+:where(.dark) [class~="text-[#47464a]/60"]:not([class*="dark:text-"]) { color: #8e8e97; }
+:where(.dark) [class~="text-[#47464a]/40"]:not([class*="dark:text-"]) { color: #75757e; }
+:where(.dark) [class~="text-[#47464a]/80"]:not([class*="dark:text-"]) { color: #9d9da6; }
+:where(.dark) [class~="text-[#1b6b51]"]:not([class*="dark:text-"]) { color: #4fc79b; }
+:where(.dark) [class~="text-[#237157]"]:not([class*="dark:text-"]) { color: #86e0bb; }
+:where(.dark) [class~="text-[#00513b]"]:not([class*="dark:text-"]) { color: #86e0bb; }
+:where(.dark) [class~="text-[#064e3b]"]:not([class*="dark:text-"]) { color: #86e0bb; }
+:where(.dark) [class~="text-emerald-900"]:not([class*="dark:text-"]) { color: #a7f3d0; }
+:where(.dark) [class~="text-emerald-800"]:not([class*="dark:text-"]) { color: #a7f3d0; }
+:where(.dark) [class~="text-emerald-700"]:not([class*="dark:text-"]) { color: #6ee7b7; }
+:where(.dark) [class~="text-emerald-600"]:not([class*="dark:text-"]) { color: #34d399; }
+:where(.dark) [class~="text-red-700"]:not([class*="dark:text-"]) { color: #fca5a5; }
+:where(.dark) [class~="text-red-600"]:not([class*="dark:text-"]) { color: #f87171; }
+:where(.dark) [class~="text-[#ba1a1a]"]:not([class*="dark:text-"]) { color: #f87171; }
+:where(.dark) [class~="text-amber-900"]:not([class*="dark:text-"]) { color: #fde68a; }
+:where(.dark) [class~="text-amber-700"]:not([class*="dark:text-"]) { color: #fcd34d; }
+:where(.dark) [class~="text-amber-600"]:not([class*="dark:text-"]) { color: #fbbf24; }
+:where(.dark) [class~="text-sky-600"]:not([class*="dark:text-"]) { color: #38bdf8; }
+:where(.dark) [class~="text-orange-600"]:not([class*="dark:text-"]) { color: #fb923c; }
+:where(.dark) [class~="text-purple-600"]:not([class*="dark:text-"]) { color: #c084fc; }
+:where(.dark) [class~="text-lime-700"]:not([class*="dark:text-"]) { color: #bef264; }
+:where(.dark) [class~="text-yellow-700"]:not([class*="dark:text-"]) { color: #fde047; }
+:where(.dark) [class~="border-zinc-200"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.10); }
+:where(.dark) [class~="border-zinc-200/80"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.10); }
+:where(.dark) [class~="border-zinc-200/60"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.09); }
+:where(.dark) [class~="border-zinc-200/50"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.08); }
+:where(.dark) [class~="border-zinc-100"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.07); }
+:where(.dark) [class~="border-zinc-50"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.05); }
+:where(.dark) [class~="border-neutral-200/60"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.09); }
+:where(.dark) [class~="border-white"]:not([class*="dark:border-"]) { border-color: #27272a; }
+:where(.dark) [class~="border-red-100"]:not([class*="dark:border-"]) { border-color: rgba(239,68,68,.28); }
+:where(.dark) [class~="border-emerald-100"]:not([class*="dark:border-"]) { border-color: rgba(16,185,129,.28); }
+:where(.dark) [class~="border-emerald-200"]:not([class*="dark:border-"]) { border-color: rgba(16,185,129,.35); }
+:where(.dark) [class~="border-amber-100"]:not([class*="dark:border-"]) { border-color: rgba(245,158,11,.28); }
+:where(.dark) [class~="border-amber-200"]:not([class*="dark:border-"]) { border-color: rgba(245,158,11,.35); }
+:where(.dark) [class~="border-[#c8c5ca]"]:not([class*="dark:border-"]),
+:where(.dark) [class~="border-[#c8c5ca]/60"]:not([class*="dark:border-"]),
+:where(.dark) [class~="border-[#c8c5ca]/50"]:not([class*="dark:border-"]),
+:where(.dark) [class~="border-[#c8c5ca]/40"]:not([class*="dark:border-"]),
+:where(.dark) [class~="border-[#c8c5ca]/30"]:not([class*="dark:border-"]),
+:where(.dark) [class~="border-[#c8c5ca]/20"]:not([class*="dark:border-"]) { border-color: rgba(255,255,255,.10); }
+:where(.dark) [class~="hover:bg-[#f4f2fd]"]:hover:not([class*="dark:hover:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="hover:bg-[#e8e7f1]"]:hover:not([class*="dark:hover:bg-"]) { background-color: #2e2e34; }
+:where(.dark) [class~="hover:bg-[#eeedf7]"]:hover:not([class*="dark:hover:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="hover:bg-zinc-50"]:hover:not([class*="dark:hover:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="hover:bg-zinc-100"]:hover:not([class*="dark:hover:bg-"]) { background-color: #2e2e34; }
+:where(.dark) [class~="hover:bg-zinc-200"]:hover:not([class*="dark:hover:bg-"]) { background-color: #3f3f46; }
+:where(.dark) [class~="hover:bg-white"]:hover:not([class*="dark:hover:bg-"]) { background-color: #26262b; }
+:where(.dark) [class~="hover:bg-red-50"]:hover:not([class*="dark:hover:bg-"]) { background-color: rgba(239,68,68,.16); }
+:where(.dark) [class~="hover:bg-emerald-50"]:hover:not([class*="dark:hover:bg-"]) { background-color: rgba(16,185,129,.16); }
+:where(.dark) [class~="bg-[#c8c5ca]/20"]:not([class*="dark:bg-"]),
+:where(.dark) [class~="bg-[#c8c5ca]/30"]:not([class*="dark:bg-"]),
+:where(.dark) [class~="bg-[#c8c5ca]"]:not([class*="dark:bg-"]) { background-color: rgba(255,255,255,.10); }
+:where(.dark) [class~="bg-[#ffdad6]/20"]:not([class*="dark:bg-"]) { background-color: rgba(239,68,68,.12); }
+:where(.dark) [class~="hover:bg-[#ffdad6]/40"]:hover:not([class*="dark:hover:bg-"]) { background-color: rgba(239,68,68,.20); }
+:where(.dark) [class~="border-[#ffdad6]"]:not([class*="dark:border-"]) { border-color: rgba(239,68,68,.35); }

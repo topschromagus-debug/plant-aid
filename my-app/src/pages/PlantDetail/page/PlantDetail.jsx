@@ -25,6 +25,8 @@ import {
 } from '../components/index';
 
 import {TABS} from '../constant/detail'
+import { VideoRecommendations } from '../../../components/video';
+import { PLANT_VIDEO_TOPICS } from '../../../constant/videoTopics';
 
 // ── Design tokens (shared app theme) ──
 // surface #fbf8ff · card #FFFFFF · border #c8c5ca
@@ -270,6 +272,17 @@ const hasValidImg = displayImg && !imgError;
           )}
           {activeTab === 'specs' && (
             <BotanicalSpecsView masterPlant={masterPlant} />
+          )}
+          {activeTab === 'videos' && (
+            <VideoRecommendations
+              title="Plant Care Tutorials"
+              subtitle={`Learn more about caring for ${masterPlant?.name || displayName}`}
+              type="plant"
+              topic="care"
+              plant={masterPlant?.name || displayName}
+              scientificName={scientificName}
+              topicOptions={PLANT_VIDEO_TOPICS}
+            />
           )}
         </div>
       </main>

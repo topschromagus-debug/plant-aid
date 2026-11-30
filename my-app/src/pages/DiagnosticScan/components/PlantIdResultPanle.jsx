@@ -16,6 +16,8 @@ import {
   MdAutoAwesome,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
+import { VideoRecommendations } from '../../../components/video';
+import { MIN_CONFIDENT_PROBABILITY } from '../../../constant/videoTopics';
 
 
 
@@ -26,6 +28,13 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
     diseaseCount: result.diseases?.length ?? 0,
   });
   const topMatch  = result.suggestions[0];
+
+  // YouTube suggestions only name a plant/condition when the scan is reasonably confident.
+  const topDisease            = result.diseases?.[0];
+  const identificationConfident = (topMatch?.probability ?? 0) >= MIN_CONFIDENT_PROBABILITY;
+  const diseaseConfident        = (topDisease?.probability ?? 0) >= MIN_CONFIDENT_PROBABILITY;
+  const videoPlant     = topMatch?.commonNames?.[0] || topMatch?.name || '';
+  const videoCondition = topDisease?.commonNames?.[0] || topDisease?.name || '';
 
   return (
     <div className="w-full max-w-3xl mx-auto space-y-5">
@@ -185,6 +194,32 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
               ))}
             </div>
           )}
+
+          {healthCfg.assessed !== false && result.diseases.length > 0 && (
+            <div className="pt-5 border-t border-[#c8c5ca]/40">
+              {identificationConfident && diseaseConfident ? (
+                <VideoRecommendations
+                  title="Helpful Treatment Videos"
+                  subtitle={`Learn more about ${videoCondition} on ${videoPlant}`}
+                  disclaimer="Third-party YouTube videos for general learning. They are not Plant Aid's diagnosis and are not verified treatment advice. Confirm the problem on your plant before acting."
+                  type="disease"
+                  plant={videoPlant}
+                  scientificName={topMatch?.name}
+                  condition={videoCondition}
+                  compact
+                />
+              ) : (
+                <VideoRecommendations
+                  title="Learn More with Video"
+                  subtitle="General plant disease basics"
+                  disclaimer="This scan's result is not certain, so these are general third-party YouTube videos, not a confirmed diagnosis or verified treatment advice."
+                  type="topic"
+                  topic="diseases"
+                  compact
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -192,6 +227,8 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
       {activeTab === 'analysis' && (
         <PlantAnalysisCard
           analysis={analysis}
+          plantName={videoPlant}
+          scientificName={topMatch?.name || ''}
           loading={analysisLoading}
           error={analysisError}
         />

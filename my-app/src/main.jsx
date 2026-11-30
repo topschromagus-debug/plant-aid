@@ -12,6 +12,7 @@ registerSW({
 });
 
 createRoot(document.getElementById('root')).render(
+<ThemeProvider>
 <AuthProvider>
    <Router>
    <StrictMode>
@@ -19,4 +20,5 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>
  </Router>
 </AuthProvider>
+</ThemeProvider>
 )

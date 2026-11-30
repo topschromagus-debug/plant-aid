@@ -33,13 +33,16 @@ import {
   MdExpandLess,
   MdAutoAwesome,
   MdCategory,
+  MdOndemandVideo,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import { FaSeedling } from 'react-icons/fa6';
 import {Pill,InfoRow,AnalysisSection,AnalysisSkeleton} from './index'
+import { VideoRecommendations } from '../../../components/video';
+import { PLANT_VIDEO_TOPICS } from '../../../constant/videoTopics';
 
 // ─────────────────────────────────────────────────────────────
-export function PlantAnalysisCard({ analysis, loading, error }) {
+export function PlantAnalysisCard({ analysis, loading, error, plantName = '', scientificName = '' }) {
 
   // ── Loading state ────────────────────────────────────────
   if (loading) {
@@ -70,6 +73,9 @@ export function PlantAnalysisCard({ analysis, loading, error }) {
   // ── No analysis yet ──────────────────────────────────────
   if (!analysis) return null;
 
+  // The Gemini analysis has no name fields; fall back to the scan's top match.
+  const displayName    = analysis.commonName || plantName || scientificName;
+  const displaySciName = analysis.scientificName || scientificName;
   const diffCfg  = getDifficultyConfig(analysis.careDifficulty);
   const isToxic  = analysis.toxicity?.istoxic;
 
@@ -88,9 +94,9 @@ export function PlantAnalysisCard({ analysis, loading, error }) {
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h3 className="text-xl font-extrabold text-black dark:text-white leading-tight">
-              {analysis.commonName}
+              {displayName}
             </h3>
-            <p className="text-xs italic text-[#47464a] mt-0.5">{analysis.scientificName}</p>
+            <p className="text-xs italic text-[#47464a] mt-0.5">{displaySciName}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`px-3 py-1 rounded-full border text-xs font-bold ${diffCfg.bg} ${diffCfg.text} ${diffCfg.border}`}>
@@ -153,6 +159,26 @@ export function PlantAnalysisCard({ analysis, loading, error }) {
           </div>
         </div>
       </div>
+
+      {/* YouTube videos — collapsed dropdown; videos are only requested once it is opened */}
+      <AnalysisSection
+        icon={MdOndemandVideo}
+        title="Watch and Learn: Plant Care Videos"
+        iconBg="bg-red-50"
+        iconColor="text-red-600"
+        defaultOpen={false}
+      >
+        <VideoRecommendations
+          title="Plant Care Tutorials"
+          subtitle={`Watch here or open on YouTube: ${displayName}`}
+          type="plant"
+          topic="care"
+          plant={displayName}
+          scientificName={displaySciName}
+          topicOptions={PLANT_VIDEO_TOPICS}
+          compact
+        />
+      </AnalysisSection>
 
       {/* Care guide grid — 2 columns on md+ */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
