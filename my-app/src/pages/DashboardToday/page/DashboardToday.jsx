@@ -7,6 +7,7 @@ import {
 
  'react-icons/md';
 import {CalendarCard,DailyCare,MyPlantsStrip,UpcomingTasks,WeatherInsight} from '../components/index'
+import { useGreeting } from '../../../utils/useGreeting';
 import { Footer, MobileNav, Topbar, FullPageLoader } from '../../../components/index';
 
 
@@ -21,11 +22,7 @@ export default function DashboardToday() {
   const firstName   = displayName.split(' ')[0];
   const userId      = currentUser?.uid;
 
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? 'Good morning' :
-    hour < 17 ? 'Good afternoon' :
-                'Good evening';
+  const greeting = useGreeting();
 
   // ── Dashboard data state ─────────────────────────────────
   const [dashData, setDashData] = useState({
