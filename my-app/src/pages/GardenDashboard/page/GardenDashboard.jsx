@@ -12,6 +12,7 @@ import {
   
 } from '../services/GardenService.js';
 
+import { PlantListModal } from '../components/FeaturePlantCard.jsx';
 import { isReminderDone } from '../utils/gardenUtils.jsx';
 import {AddSpecimenModal,CareScheduleList,ClimateControlModal,FeaturedPlantCard,
   QuickActions,StatCards,WeatherStrip
@@ -32,6 +33,7 @@ export default function GardenDashboard() {
   const [error,            setError]            = useState(null);
   const [showAddModal,     setShowAddModal]     = useState(false);
   const [showClimateModal, setShowClimateModal] = useState(false);
+  const [showPlantList,    setShowPlantList]    = useState(false);
 
   // NEW: which plant the featured card is currently showing.
   // null = fall back to gardenData.featuredPlant (most recent).
@@ -129,13 +131,18 @@ export default function GardenDashboard() {
         <WeatherStrip />
 
         {/* ── Stat cards ───────────────────────────────────── */}
-        <StatCards stats={stats} pendingCount={pendingCount} navigate={navigate} />
+        <StatCards
+          stats={stats}
+          pendingCount={pendingCount}
+          navigate={navigate}
+          onPlantsClick={() => setShowPlantList(true)}
+        />
 
         {/* ── Main 2-col layout ────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
 
           {/* Left: featured plant */}
-          <div className="lg:col-span-3">
+          <div id="featured-plant" className="lg:col-span-3 scroll-mt-24">
             <FeaturedPlantCard
               plant={displayedPlant}
               allPlants={userPlants}
@@ -163,6 +170,17 @@ export default function GardenDashboard() {
       {/* Modals */}
       {showAddModal && (
         <AddSpecimenModal userId={userId} onClose={() => setShowAddModal(false)} onAdded={handleSpecimenAdded} />
+      )}
+      {showPlantList && (
+        <PlantListModal
+          plants={userPlants}
+          onClose={() => setShowPlantList(false)}
+          onSelect={(p) => {
+            setSelectedPlant(p);
+            setShowPlantList(false);
+            document.getElementById('featured-plant')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
       )}
       {showClimateModal && (
         <ClimateControlModal onClose={() => setShowClimateModal(false)} />

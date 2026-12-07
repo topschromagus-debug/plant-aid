@@ -1,9 +1,22 @@
 import { useState, useEffect } from 'react';
 import { MdClose, MdGridView } from 'react-icons/md';
-import { IoLeaf } from 'react-icons/io5';
 import { FALLBACK_IMAGE } from '../constant/collection.js';
 
-function PlantListModal({ plants, onSelect, onClose }) {
+// Falls back to the placeholder when the image is missing OR fails to load.
+function PlantThumb({ url, alt }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [url]);
+  return (
+    <img
+      src={!url || failed ? FALLBACK_IMAGE : url}
+      alt={alt}
+      className="w-full h-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+export function PlantListModal({ plants, onSelect, onClose }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
@@ -35,13 +48,7 @@ function PlantListModal({ plants, onSelect, onClose }) {
                 className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-emerald-50 dark:hover:bg-zinc-800 border border-transparent hover:border-emerald-200 dark:hover:border-zinc-700 transition-all text-left"
               >
                 <div className="w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-                  {p.imageUrl ? (
-                    <img src={p.imageUrl} alt={p.nickname || 'Plant'} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <IoLeaf className="text-xl text-zinc-300" />
-                    </div>
-                  )}
+                  <PlantThumb url={p.imageUrl} alt={p.nickname || 'Plant'} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-zinc-900 dark:text-white truncate">{p.nickname || 'My Plant'}</p>

@@ -1,6 +1,6 @@
 
 import * as Md from 'react-icons/md';
-export default function StatCards({ stats, pendingCount, navigate }) {
+export default function StatCards({ stats, pendingCount, navigate, onPlantsClick }) {
   const cards = [
     {
       value: stats.totalPlants,
@@ -10,7 +10,9 @@ export default function StatCards({ stats, pendingCount, navigate }) {
       iconBg: 'bg-[#a6f2d1]',
       iconColor: 'text-[#237157]',
       trend: stats.totalPlants > 0 ? 'up' : null,
-      path: '/collection',
+      // Already on /collection, so open the plant picker instead of navigating.
+      onClick: onPlantsClick,
+      hint: 'Choose a plant to view',
     },
     {
       value: `${stats.healthScorePct}%`,
@@ -20,7 +22,8 @@ export default function StatCards({ stats, pendingCount, navigate }) {
       iconBg: 'bg-[#e3e1ec]',
       iconColor: 'text-black',
       trend: stats.healthScorePct >= 80 ? 'up' : null,
-      path: '/reports',
+      path: '/diagnostic-scan', // no /reports route exists
+      hint: 'Scan a plant to check its health',
     },
     {
       value: pendingCount,
@@ -32,6 +35,7 @@ export default function StatCards({ stats, pendingCount, navigate }) {
       trend: pendingCount === 0 ? 'up' : null,
       error: pendingCount > 0,
       path: '/reminders',
+      hint: 'View pending care tasks',
     },
   ];
 
@@ -42,8 +46,11 @@ export default function StatCards({ stats, pendingCount, navigate }) {
         return (
           <button
             key={c.label}
-            onClick={() => navigate(c.path)}
-            className="bg-white dark:bg-zinc-900 rounded-2xl border border-[#c8c5ca]/40 dark:border-zinc-700/50 p-3 sm:p-4 text-left hover:border-[#1b6b51]/40 hover:shadow-sm transition-all group"
+            type="button"
+            onClick={() => (c.onClick ? c.onClick() : navigate(c.path))}
+            aria-label={`${c.label}: ${c.value}. ${c.hint}`}
+            title={c.hint}
+            className="cursor-pointer active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b51] focus-visible:ring-offset-2 bg-white dark:bg-zinc-900 rounded-2xl border border-[#c8c5ca]/40 dark:border-zinc-700/50 p-3 sm:p-4 text-left hover:border-[#1b6b51]/40 hover:shadow-sm transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${c.iconBg} ${c.iconColor}`}>
