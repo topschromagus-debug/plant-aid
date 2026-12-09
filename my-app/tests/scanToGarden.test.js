@@ -24,11 +24,10 @@ test('auto-saves only confident, named plant identifications', () => {
   assert.equal(evaluateScanForSave(null).ok, false);
 });
 
-test('confidence threshold is inclusive at the boundary', () => {
-  const at = { isPlant: true, suggestions: [{ name: 'X y', probability: MIN_AUTO_SAVE_CONFIDENCE }] };
-  const below = { isPlant: true, suggestions: [{ name: 'X y', probability: MIN_AUTO_SAVE_CONFIDENCE - 0.01 }] };
-  assert.equal(evaluateScanForSave(at).ok, true);
-  assert.equal(evaluateScanForSave(below).reason, 'low-confidence');
+test('low-confidence identifications are still auto-saved (no confidence gate)', () => {
+  const low = { isPlant: true, suggestions: [{ name: 'X y', probability: 0.05 }] };
+  assert.equal(evaluateScanForSave(low).ok, true);
+  assert.equal(MIN_AUTO_SAVE_CONFIDENCE, 0);
 });
 
 test('userPlant id is deterministic per scan (retry-safe) and distinct across scans', () => {

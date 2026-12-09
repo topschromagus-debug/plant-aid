@@ -9,10 +9,10 @@ import {getStatusConfig} from '../utils/getStatusConfig'
 //   saving  – auto-save in progress
 //   saved   – persisted to the database (only then do we say "added")
 //   error   – identification worked but saving failed → Retry
-//   confirm – low-confidence result, not auto-saved → user may save manually
+//   manual  – Auto-Save is off → user saves explicitly
 export default function ScanSuccessModal({
   isOpen, onClose, onSave, onViewDetails, onViewGarden,
-  plantData, saveStatus = 'confirm', saveError = null,
+  plantData, saveStatus = 'manual', saveError = null,
 }) {
   if (!isOpen) return null;
 
@@ -137,7 +137,7 @@ export default function ScanSuccessModal({
         {/* Save status (success is only shown after the database confirmed the write) */}
         {saveStatus === 'saved' && (
           <p role="status" className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#1b6b51] mb-3">
-            <MdCheckCircle className="text-base" /> Added to My Garden
+            <MdCheckCircle className="text-base" /> Added to My Collection
           </p>
         )}
         {saveStatus === 'error' && (
@@ -146,9 +146,9 @@ export default function ScanSuccessModal({
             <span>{saveError || 'We identified your plant but could not save it. Please try again.'}</span>
           </p>
         )}
-        {saveStatus === 'confirm' && (
+        {saveStatus === 'manual' && (
           <p className="text-xs text-[#47464a] text-center mb-3">
-            We&apos;re not fully sure about this one, so it wasn&apos;t added automatically.
+            Auto-Save is off, so this plant hasn&apos;t been added yet.
           </p>
         )}
 
@@ -170,7 +170,7 @@ export default function ScanSuccessModal({
               className="w-full bg-[#1b6b51] text-white font-bold text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200"
             >
               <MdYard className="text-lg" />
-              <span className="truncate">View in My Garden</span>
+              <span className="truncate">View in My Collection</span>
             </button>
           ) : (
             <button
@@ -180,7 +180,7 @@ export default function ScanSuccessModal({
             >
               {saveStatus === 'error' ? <MdRefresh className="text-lg" /> : <MdLibraryAdd className="text-lg" />}
               <span className="truncate">
-                {saveStatus === 'saving' ? 'Saving to My Garden…' : saveStatus === 'error' ? 'Retry saving' : 'Save to My Garden'}
+                {saveStatus === 'saving' ? 'Saving to My Collection…' : saveStatus === 'error' ? 'Retry saving' : 'Save to My Collection'}
               </span>
             </button>
           )}

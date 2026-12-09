@@ -1,13 +1,13 @@
 // Pure helpers for the scan → garden flow. No Firebase imports so they can be
 // unit-tested with `node --test`.
 
-/** Minimum Plant.id/Gemini top-suggestion probability to auto-save a plant. */
-export const MIN_AUTO_SAVE_CONFIDENCE = 0.3;
+/** Every identified plant is auto-saved; there is no confidence gate (0 = disabled). */
+export const MIN_AUTO_SAVE_CONFIDENCE = 0;
 
 /**
  * Is this scan result a successful, confident identification?
  * Only these are auto-saved to the garden. Anything else (not a plant, no
- * usable name, low confidence) is never saved as an identified plant.
+ * usable name) is never saved as an identified plant.
  */
 export function evaluateScanForSave(result) {
   if (!result?.isPlant) return { ok: false, reason: 'not-a-plant' };
@@ -15,7 +15,7 @@ export function evaluateScanForSave(result) {
   if (!top || typeof top.name !== 'string' || !top.name.trim() || top.name === 'Unknown') {
     return { ok: false, reason: 'no-identification' };
   }
-  if (Number(top.probability ?? 0) < MIN_AUTO_SAVE_CONFIDENCE) {
+  if (MIN_AUTO_SAVE_CONFIDENCE > 0 && Number(top.probability ?? 0) < MIN_AUTO_SAVE_CONFIDENCE) {
     return { ok: false, reason: 'low-confidence' };
   }
   return { ok: true, reason: null };

@@ -10,35 +10,31 @@ import {
  
 } from 'react-icons/md';
 
-import {
-  runScanPipeline,
-
-  getHealthConfig,
-} from '../pages/DiagnosticScan/services/Diagnostic';
+import { getHealthConfig } from '../pages/DiagnosticScan/services/Diagnostic';
+import useScanSession from '../pages/DiagnosticScan/hooks/useScanSession';
+import { acceptImageFiles, thumbUrl } from '../pages/DiagnosticScan/utils/imageUtils';
 
 import {UploadPrompt,ScanningState,ErrorState,NotPlantState,QuickResult} from './index'
-import { useScanCache } from '../pages/DiagnosticScan/hooks/useScanCache';
 import {PhotoModeModal} from './index'; 
-import { ScanSuccessModal } from '../pages/DiagnosticScan/components/index';
+import { ScanSuccessModal, SaveStatusBar } from '../pages/DiagnosticScan/components/index';
 
 const MAX_BATCH = 9;
 const MIN_BATCH = 3;
 
 
-export default function CameraSheet({ onClose }) {
+export default function CameraSheet({ onClose, initialFiles = null }) {
   const { currentUser } = useAuth();
   const userId   = currentUser?.uid ?? null;
   const navigate = useNavigate();
   const fileRef  = useRef(null);
 
-  const [preview,   setPreview]   = useState('');
-  const [scanning,  setScanning]  = useState(false);
-  const [result,    setResult]    = useState(null);
-  const [scanError, setScanError] = useState(null);
-  const [successModalOpen, setSuccessModalOpen] = useState(false);
-  const [successPlantData, setSuccessPlantData] = useState(null);
-
-  const { saveCache, clearCache } = useScanCache(userId);
+  // Same scan flow as the /diagnostic-scan page: identify → AUTO-SAVE to My Garden → analysis.
+  const {
+    preview, scanning, busyLabel, scanResult: result, scanError,
+    modalOpen: successModalOpen, setModalOpen: setSuccessModalOpen, modalPlantData: successPlantData,
+    saveStatus, saveError, persistToGarden,
+    startScan, retryScan, reset,
+  } = useScanSession(userId);
 
   const [modeModalOpen, setModeModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null); 
@@ -53,59 +49,19 @@ export default function CameraSheet({ onClose }) {
     return () => { document.body.style.overflow = ''; };
   }, []);
 
-  const handleFile = useCallback(async (fileOrFiles) => {
-    const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
-    const valid = files.filter((f) => f && f.type?.startsWith('image/'));
-    if (valid.length === 0) return;
-    if (!userId) { setScanError('Please sign in to scan plants.'); return; }
+  const handleFile = useCallback((fileOrFiles) => { startScan(fileOrFiles); }, [startScan]);
 
-    const localUrl = URL.createObjectURL(valid[0]);
-    setPreview(localUrl);
-    setResult(null);
-    setScanError(null);
-    setScanning(true);
-
-  
-    setSuccessModalOpen(false);
-    setSuccessPlantData(null);
-
-    try {
-      const { scanId, result: scanResult } = await runScanPipeline(userId, valid.length === 1 ? valid[0] : valid, {});
-      setResult(scanResult);
-      saveCache({ scanResult, scanId }); // so /diagnostic-scan hydrates with this scan
-
-      // ── NEW: pop the success modal once identification lands ──
-      if (scanResult.isPlant && scanResult.suggestions?.length > 0) {
-        const topMatch   = scanResult.suggestions[0];
-        const confidence = Math.round((topMatch?.probability ?? 0) * 100);
-
-        setSuccessPlantData({
-          commonName:     topMatch?.commonNames?.[0] || topMatch?.name || 'Unknown Plant',
-          scientificName: topMatch?.name || '',
-          imageSrc:       topMatch?.imageUrl || localUrl,
-          confidence,
-          healthStatus:   scanResult.isHealthy ? 'Healthy' : 'Needs Attention',
-          anomalies:      scanResult.diseases?.length > 0
-                            ? scanResult.diseases.map(d => d.commonNames?.[0] || d.name).join(', ')
-                            : 'None',
-        });
-        setSuccessModalOpen(true);
-      }
-    } catch (err) {
-      console.error('Quick scan error:', err);
-      setScanError('Scan failed. Please try again.');
-    } finally {
-      setScanning(false);
-    }
-  }, [userId, saveCache]);
-
+  // Photo handed over by MobileNav (camera/gallery). Passed as a prop instead of the
+  // old window event + 100 ms timer, which silently lost the photo whenever this
+  // sheet took longer than 100 ms to mount (slow phones).
+  const initialHandled = useRef(false);
   useEffect(() => {
-    const handler = (e) => handleFile(e.detail);
-    window.addEventListener('quick-scan-file', handler);
-    return () => window.removeEventListener('quick-scan-file', handler);
-  }, [handleFile]);
+    if (initialFiles && !initialHandled.current) {
+      initialHandled.current = true;
+      startScan(initialFiles);
+    }
+  }, [initialFiles, startScan]);
 
- 
   const openModeModal = (action) => {
     setPendingAction(action);
     setModeModalOpen(true);
@@ -136,8 +92,9 @@ export default function CameraSheet({ onClose }) {
   };
 
   const handleCameraInputChange = (file) => {
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file) return;
     if (multiActive) {
+      if (acceptImageFiles(file).files.length === 0) return handleFile(file); // shows the error
       setBatch((prev) => (prev.length < MAX_BATCH ? [...prev, file] : prev));
     } else {
       handleFile(file);
@@ -145,10 +102,11 @@ export default function CameraSheet({ onClose }) {
   };
 
   const handleMultiGalleryChange = (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    const picked = Array.from(fileList || []);
     setMultiActive(false);
-    if (files.length === 0) return;
-    handleFile(files.slice(0, MAX_BATCH));
+    if (picked.length === 0) return;
+    const { files } = acceptImageFiles(picked);
+    handleFile(files.length ? files.slice(0, MAX_BATCH) : picked);
   };
 
   const finishMultiCapture = () => {
@@ -167,20 +125,7 @@ export default function CameraSheet({ onClose }) {
     navigate('/diagnostic-scan');
   }, [navigate, onClose]);
 
-  const handleReset = useCallback(() => {
-    setPreview('');
-    setResult(null);
-    setScanError(null);
-    setSuccessModalOpen(false);
-    setSuccessPlantData(null);
-    clearCache();
-  }, [clearCache]);
-
-  // ── NEW: modal save handler ──────────────────────────────
-  const handleModalSave = useCallback(() => {
-    setSuccessModalOpen(false);
-    // hook into garden catalog save logic here if needed
-  }, []);
+  const handleReset = reset;
 
   // "View more details" inside the confidence modal: close it, close
   // the sheet, and open the full diagnostic page (it hydrates from the
@@ -189,7 +134,7 @@ export default function CameraSheet({ onClose }) {
     setSuccessModalOpen(false);
     onClose();
     navigate('/diagnostic-scan');
-  }, [navigate, onClose]);
+  }, [navigate, onClose, setSuccessModalOpen]);
 
   const topMatch   = result?.suggestions?.[0];
   const healthCfg  = result ? getHealthConfig(result.isHealthy, result.isHealthyScore) : null;
@@ -269,7 +214,7 @@ export default function CameraSheet({ onClose }) {
                   {batch.map((f, i) => (
                     <div key={i} className="relative flex-shrink-0">
                       <img
-                        src={URL.createObjectURL(f)}
+                        src={thumbUrl(f)}
                         alt={`Capture ${i + 1}`}
                         className="w-14 h-14 rounded-xl object-cover border border-[#c8c5ca]/50"
                       />
@@ -308,12 +253,20 @@ export default function CameraSheet({ onClose }) {
             </div>
           )}
 
-          {scanning && <ScanningState preview={preview} />}
+          {scanning && <ScanningState preview={preview} label={busyLabel} />}
           {scanError && !scanning && (
-            <ErrorState message={scanError} onRetry={handleReset} />
+            <ErrorState message={scanError} onRetry={retryScan} />
           )}
           {result && !result.isPlant && !scanning && (
             <NotPlantState score={result.isPlantScore} onRetry={handleReset} />
+          )}
+          {result && result.isPlant && !scanning && (
+            <SaveStatusBar
+              saveStatus={saveStatus}
+              saveError={saveError}
+              onSave={persistToGarden}
+              onViewCollection={() => { onClose(); navigate('/collection'); }}
+            />
           )}
           {result && result.isPlant && !scanning && topMatch && (
             <QuickResult
@@ -335,9 +288,12 @@ export default function CameraSheet({ onClose }) {
       <ScanSuccessModal
         isOpen={successModalOpen}
         onClose={() => setSuccessModalOpen(false)}
-        onSave={handleModalSave}
+        onSave={persistToGarden}
         onViewDetails={handleModalViewDetails}
+        onViewGarden={() => { setSuccessModalOpen(false); onClose(); navigate('/collection'); }}
         plantData={successPlantData}
+        saveStatus={saveStatus ?? 'manual'}
+        saveError={saveError}
       />
 
       {/* ── NEW: photo mode picker ──────────────────────── */}
@@ -351,16 +307,14 @@ export default function CameraSheet({ onClose }) {
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
-        className="hidden"
+                className="hidden"
         onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
       />
       {/* NEW: multi-select gallery input */}
       <input
         ref={multiFileRef}
         type="file"
-        accept="image/*"
-        multiple
+                multiple
         className="hidden"
         onChange={(e) => { handleMultiGalleryChange(e.target.files); e.target.value = ''; }}
       />

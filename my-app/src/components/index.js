@@ -20,3 +20,4 @@ export {default as FeedbackModal} from './FeedbackModal'
 export {default as SafeAvatar} from './SafeAvatar'
 
 export {default as ConfirmDialog} from './ConfirmDialog'
+export {default as WebcamCapture} from './WebcamCapture'

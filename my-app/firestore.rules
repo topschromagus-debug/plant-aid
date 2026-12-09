@@ -26,6 +26,9 @@ service cloud.firestore {
     match /journals/{id}            { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
     match /stageLogs/{id}           { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
 
+    // Profile/settings document, keyed by the owner's uid.
+    match /users/{uid} { allow read, write: if isOwner(uid); }
+
     // Shared plant catalog: any signed-in user can read it and add a missing
     // species (scans create entries). Updates may only touch enrichment fields,
     // and nobody can delete catalog entries from the client.
