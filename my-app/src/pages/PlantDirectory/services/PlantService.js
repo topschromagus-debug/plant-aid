@@ -14,10 +14,10 @@ import {
   getDocs,
   getDoc,
   addDoc,
-  deleteDoc,
   doc,
   Timestamp,
 } from 'firebase/firestore';
+import { removeUserPlantCascade } from '../../GardenDashboard/services/removeUserPlant';
 
 import { db } from '../../../firebase/firebase';
 
@@ -169,8 +169,8 @@ export async function addPlantToGarden(userId, plant) {
  * @param {string} userPlantId
  * @returns {Promise<void>}
  */
-export async function removePlantFromGarden(userPlantId) {
-  await deleteDoc(doc(db, 'userPlants', userPlantId));
+export async function removePlantFromGarden(userPlantId, userId) {
+  await removeUserPlantCascade(userId, userPlantId);
 }
 
 /**
@@ -186,7 +186,7 @@ export async function togglePlantInGarden(userId, plant) {
   const existing = await findUserPlant(userId, plant.id);
 
   if (existing) {
-    await removePlantFromGarden(existing.id);
+    await removePlantFromGarden(existing.id, userId);
     return { added: false, userPlantId: existing.id };
   }
 
@@ -281,8 +281,9 @@ export async function findPlantByName(name) {
   return { id: d.id, ...d.data() };
 }
 
-export async function addPlantToCatalog(data) {
-  const docRef = await addDoc(collection(db, 'plants'), {
+/** Shape of a new catalog (`plants`) document. Shared by every code path that creates one. */
+export function buildCatalogDoc(data) {
+  return {
     name:                data.name,
     scientificName:      data.scientificName ?? '',
     description:         data.description ?? '',
@@ -294,6 +295,10 @@ export async function addPlantToCatalog(data) {
     pests:               data.pests ?? [],
     diseases:            data.diseases ?? [],
     createdAt:           Timestamp.now(),
-  });
+  };
+}
+
+export async function addPlantToCatalog(data) {
+  const docRef = await addDoc(collection(db, 'plants'), buildCatalogDoc(data));
   return docRef.id;
 }

@@ -1,11 +1,19 @@
-import { MdEco, MdVerifiedUser, MdLibraryAdd, MdClose, MdArrowForward } from 'react-icons/md';
+import { MdEco, MdVerifiedUser, MdLibraryAdd, MdClose, MdArrowForward, MdCheckCircle, MdErrorOutline, MdRefresh, MdYard } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import {getStatusConfig} from '../utils/getStatusConfig'
 // Dynamic badge coloring based on health status string —
 // mirrors the design language used in getHealthConfig() elsewhere in the app.
 
 
-export default function ScanSuccessModal({ isOpen, onClose, onSave, onViewDetails, plantData, saving, analysisLoading }) {
+// saveStatus: 'saving' | 'saved' | 'error' | 'confirm'
+//   saving  – auto-save in progress
+//   saved   – persisted to the database (only then do we say "added")
+//   error   – identification worked but saving failed → Retry
+//   confirm – low-confidence result, not auto-saved → user may save manually
+export default function ScanSuccessModal({
+  isOpen, onClose, onSave, onViewDetails, onViewGarden,
+  plantData, saveStatus = 'confirm', saveError = null,
+}) {
   if (!isOpen) return null;
 
   const plantInfo = {
@@ -126,6 +134,24 @@ export default function ScanSuccessModal({ isOpen, onClose, onSave, onViewDetail
           </div>
         </section>
 
+        {/* Save status (success is only shown after the database confirmed the write) */}
+        {saveStatus === 'saved' && (
+          <p role="status" className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#1b6b51] mb-3">
+            <MdCheckCircle className="text-base" /> Added to My Garden
+          </p>
+        )}
+        {saveStatus === 'error' && (
+          <p role="alert" className="flex items-start gap-1.5 text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-3">
+            <MdErrorOutline className="text-base flex-shrink-0 mt-px" />
+            <span>{saveError || 'We identified your plant but could not save it. Please try again.'}</span>
+          </p>
+        )}
+        {saveStatus === 'confirm' && (
+          <p className="text-xs text-[#47464a] text-center mb-3">
+            We&apos;re not fully sure about this one, so it wasn&apos;t added automatically.
+          </p>
+        )}
+
         {/* Actions */}
         <footer className="space-y-2.5">
           {onViewDetails && (
@@ -138,17 +164,26 @@ export default function ScanSuccessModal({ isOpen, onClose, onSave, onViewDetail
             </button>
           )}
 
-          <button
-            onClick={onSave}
-            disabled={analysisLoading || saving}
-            className="w-full bg-black text-white font-bold text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-           
-          >
-            <MdLibraryAdd className="text-lg" />
-            <span className="truncate">
-              {analysisLoading ? 'Analyzing plant…' : saving ? 'Saving…' : 'Save to My Garden'}
-            </span>
-          </button>
+          {saveStatus === 'saved' ? (
+            <button
+              onClick={onViewGarden}
+              className="w-full bg-[#1b6b51] text-white font-bold text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200"
+            >
+              <MdYard className="text-lg" />
+              <span className="truncate">View in My Garden</span>
+            </button>
+          ) : (
+            <button
+              onClick={onSave}
+              disabled={saveStatus === 'saving'}
+              className="w-full bg-black text-white font-bold text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {saveStatus === 'error' ? <MdRefresh className="text-lg" /> : <MdLibraryAdd className="text-lg" />}
+              <span className="truncate">
+                {saveStatus === 'saving' ? 'Saving to My Garden…' : saveStatus === 'error' ? 'Retry saving' : 'Save to My Garden'}
+              </span>
+            </button>
+          )}
         </footer>
       </div>
     </div>

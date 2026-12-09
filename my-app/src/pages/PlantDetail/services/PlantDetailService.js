@@ -405,3 +405,28 @@ export async function loadPlantDetailsData(userPlantId, userId) {
 
   return { userPlant, masterPlant, reminders, journals };
 }
+
+/**
+ * Resolve the route param of /plants/:id to one of the user's own userPlants.
+ * The param is normally a userPlantId (garden cards) — this is what lets several
+ * plants of the same species each open their own page. Directory links pass a
+ * catalog plantId, so we fall back to "first plant of that species".
+ * Another user's document is never returned.
+ */
+export async function resolveUserPlant(userId, idParam) {
+  try {
+    const snap = await getDoc(doc(db, 'userPlants', idParam));
+    if (snap.exists() && snap.data().userId === userId) return { id: snap.id, ...snap.data() };
+  } catch {
+    // permission-denied etc. → treat as "not mine" and try the catalog id path
+  }
+  const q = query(
+    collection(db, 'userPlants'),
+    where('userId', '==', userId),
+    where('plantId', '==', idParam),
+  );
+  const res = await getDocs(q);
+  if (res.empty) return null;
+  const d = res.docs[0];
+  return { id: d.id, ...d.data() };
+}

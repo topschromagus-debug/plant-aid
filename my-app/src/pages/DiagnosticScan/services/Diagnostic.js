@@ -16,7 +16,8 @@
 
 import {
   collection,
-  addDoc,
+  doc,
+  setDoc,
   query,
   where,
   orderBy,
@@ -28,6 +29,7 @@ import {
 
 import { db } from '../../../firebase/firebase';
 import {fileToPlantIdBase64} from '../utils/fileToPlantIdBase64'
+import { validateImageFiles, makeThumbnailDataUrl } from '../utils/imageUtils';
 import { identifyPlantWithGeminiFallback, assessPlantHealthWithGemini } from './geminiIdentifyFallback';
 const PLANT_ID_API_KEY = import.meta.env.VITE_PLANT_ID_API_KEY;
 const PLANT_ID_URL     = 'https://api.plant.id/v3/identification?details=common_names,taxonomy&language=en';
@@ -177,11 +179,12 @@ return normalized;
 // 3. SAVE TO FIRESTORE  (identificationHistory)
 // ─────────────────────────────────────────────────────────────
 
-export async function saveScanResult(userId, result) {
+/** Firestore document body for one scan (without the server timestamp). */
+export function buildScanRecord(userId, result, imageUrl = '') {
   const topSuggestion = result.suggestions?.[0] ?? null;
   const topDisease    = result.diseases?.[0]    ?? null;
 
-  const docRef = await addDoc(collection(db, 'identificationHistory'), {
+  return {
     userId,
 
     commonName:
@@ -195,6 +198,9 @@ export async function saveScanResult(userId, result) {
     confidence:
       Math.round((topSuggestion?.probability ?? 0) * 100),
 
+    // Persistent image for history cards (never a blob: URL).
+    imageUrl: imageUrl || topSuggestion?.imageUrl || '',
+
     isPlant:      result.isPlant,
     isPlantScore: result.isPlantScore,
     isHealthy:    result.isHealthy,
@@ -203,11 +209,21 @@ export async function saveScanResult(userId, result) {
     detectedDisease:    topDisease?.name        ?? '',
     diseaseProbability: topDisease ? Math.round(topDisease.probability * 100) : 0,
     diseaseDescription: topDisease?.description ?? '',
+  };
+}
 
-    scannedAt: serverTimestamp(),
-  });
-
-  return docRef.id;
+/**
+ * Save a scan under a caller-supplied id. Using setDoc with a pre-generated id
+ * makes retries idempotent: saving the same scan twice rewrites one document.
+ * Returns the scan id.
+ */
+export async function saveScanResult(userId, result, { scanId, imageUrl } = {}) {
+  const id = scanId ?? doc(collection(db, 'identificationHistory')).id;
+  await setDoc(
+    doc(db, 'identificationHistory', id),
+    { ...buildScanRecord(userId, result, imageUrl), scannedAt: serverTimestamp() },
+  );
+  return id;
 }
 
 
@@ -295,9 +311,8 @@ export function reconcileHealthResult(result) {
 export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
   const fileArray = Array.isArray(imageFileOrFiles) ? imageFileOrFiles : [imageFileOrFiles];
 
-  if (!fileArray.length || !fileArray[0]) {
-    throw new Error('No file provided');
-  }
+  const fileError = validateImageFiles(fileArray);
+  if (fileError) throw new Error(fileError);
 
   let result = null;
   let plantIdError = null;
@@ -355,14 +370,26 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
   //           probability never coexists with "Detected Conditions".
   result = reconcileHealthResult(result);
 
-  // Step 2 — save to Firestore only if it's actually a plant
+  // Step 2 — record the scan (history) only if it's actually a plant.
+  //          The id is generated up-front so a failed save can be retried
+  //          without ever creating a second record. A history-save failure must
+  //          not throw away a successful identification: the garden save
+  //          (saveScanToGarden) re-creates the scan doc if it is missing.
   let scanId = null;
+  let scanSaved = false;
+  let imageUrl = '';
   if (result.isPlant) {
-    scanId = await saveScanResult(userId, result);
+    scanId = doc(collection(db, 'identificationHistory')).id;
+    imageUrl = (await makeThumbnailDataUrl(fileArray[0])) || result.suggestions?.[0]?.imageUrl || '';
+    try {
+      await saveScanResult(userId, result, { scanId, imageUrl });
+      scanSaved = true;
+    } catch (saveErr) {
+      console.error('[Diagnostic] Saving scan history failed:', saveErr?.message ?? saveErr);
+    }
   }
 
-
-  return { scanId, result };
+  return { scanId, result, scanSaved, imageUrl };
 }
 
 

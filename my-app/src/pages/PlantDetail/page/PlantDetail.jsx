@@ -4,17 +4,19 @@ import {
   MdArrowBack,
   MdEdit,
   MdErrorOutline,
+  MdDeleteOutline,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import { GiNotebook } from 'react-icons/gi';
 import { useAuth } from '../../Auth/Service/AuthContext';
-import { FullPageLoader } from '../../../components/index';
+import { FullPageLoader, ConfirmDialog, Footer } from '../../../components/index';
+import { removeUserPlant } from '../../GardenDashboard/services/GardenService';
 import {
   loadPlantDetailsData,
   daysSincePlanted,
   updateUserPlant,
+  resolveUserPlant,
 } from '../services/PlantDetailService';
-import { findUserPlant } from '../../PlantDirectory/services/PlantService';
 import {
   BotanicalSpecsView,
   CareRemindersView,
@@ -47,11 +49,14 @@ export default function PlantDetails() {
   const [error,       setError]       = useState(null);
   const [uploading,   setUploading]   = useState(false);
   const [imgError,    setImgError]    = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing,      setRemoving]      = useState(false);
+  const [removeError,   setRemoveError]   = useState(null);
 
   const loadData = useCallback(async () => {
     if (!userId || !plantId) return;
     try {
-      const userPlantDoc = await findUserPlant(userId, plantId);
+      const userPlantDoc = await resolveUserPlant(userId, plantId);
       if (!userPlantDoc) {
         setData(null);
         setUserPlantId(null);
@@ -98,6 +103,20 @@ export default function PlantDetails() {
     } finally {
       setUploading(false);
       e.target.value = '';
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!userPlantId || removing) return;
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      await removeUserPlant(userId, userPlantId);
+      navigate('/collection', { replace: true });
+    } catch (err) {
+      console.error('Remove plant error:', err);
+      setRemoveError('Could not remove this plant. Please check your connection and try again.');
+      setRemoving(false);
     }
   };
 
@@ -172,6 +191,13 @@ const hasValidImg = displayImg && !imgError;
               <GiNotebook className="text-sm" />
               Log Growth
             </button>
+            <button
+              onClick={() => { setRemoveError(null); setConfirmRemove(true); }}
+              className="flex items-center gap-2 border border-[#ef4444]/40 text-[#ef4444] px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-widest hover:bg-[#fef2f2] transition-colors"
+            >
+              <MdDeleteOutline className="text-sm" />
+              Remove
+            </button>
           </div>
         </div>
       </header>
@@ -239,6 +265,13 @@ const hasValidImg = displayImg && !imgError;
               <GiNotebook className="text-sm" />
               Log Growth
             </button>
+            <button
+              onClick={() => { setRemoveError(null); setConfirmRemove(true); }}
+              aria-label="Remove plant from garden"
+              className="flex items-center justify-center border border-[#ef4444]/40 text-[#ef4444] px-3 py-2.5 rounded-sm hover:bg-[#fef2f2] transition-colors"
+            >
+              <MdDeleteOutline className="text-base" />
+            </button>
           </div>
         </header>
 
@@ -287,21 +320,19 @@ const hasValidImg = displayImg && !imgError;
         </div>
       </main>
 
-      {/* ── Footer ── */}
-      <footer className="bg-white border-t border-[#c8c5ca] flex flex-col items-center gap-2 w-full px-6 py-6 mt-12">
-        <div className="flex items-center gap-1.5 mb-1">
-          <IoLeaf className="text-[#1b6b51] text-lg" />
-          <span className="text-sm font-semibold text-[#1a1b22]">PlantAid</span>
-        </div>
-        <div className="flex gap-6">
-          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Sign up</a>
-          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Privacy Policy</a>
-          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Help Center</a>
-        </div>
-        <p className="text-[11px] text-[#47464a]/60 mt-1">
-          © {new Date().getFullYear()} PLANTAID · BOTANICAL PRECISION
-        </p>
-      </footer>
+      <Footer />
+
+      {confirmRemove && (
+        <ConfirmDialog
+          title={`Remove ${displayName}?`}
+          message="This removes the plant from My Garden together with its care reminders, growth logs and journal entries. Your scan history is kept. This cannot be undone."
+          confirmLabel="Remove plant"
+          busy={removing}
+          error={removeError}
+          onConfirm={handleRemove}
+          onCancel={() => setConfirmRemove(false)}
+        />
+      )}
     </div>
   );
 }

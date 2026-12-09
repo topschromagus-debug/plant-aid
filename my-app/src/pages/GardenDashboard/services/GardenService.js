@@ -19,18 +19,26 @@ import {
   getDoc,
   doc,
   updateDoc,
-  addDoc,
+  runTransaction,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
-import { findPlantByName, addPlantToCatalog } from '../../PlantDirectory/services/PlantService';
+import { findPlantByName, buildCatalogDoc } from '../../PlantDirectory/services/PlantService';
+import {
+  catalogIdForSpecies,
+  userPlantIdForScan,
+  toHealthStatus,
+  mapAnalysisToCatalogFields,
+  missingCatalogFields,
+} from '../utils/scanToGarden';
 import {
   remoteThenLocal,
   remoteThenLocalDoc,
   createDocOnlineFirst,
   updateDocOnlineFirst,
   getActiveUserId,
+  isOnline,
 } from '../../../offline/offlineStore';
 
 // ─────────────────────────────────────────────────────────────
@@ -87,114 +95,107 @@ export async function updatePlantHealth(userPlantId, healthStatus) {
 }
 
 
-// ── NEW: small parsers to turn Gemini's free-text guides into the
-// numeric/keyed fields the rest of the app (ProgressView,
-// BotanicalSpecsView, sunlightLabel) already expects. ──
-
 /**
- * Pull the first integer out of a frequency string like
- * "Every 7-10 days" or "Every 4-6 weeks" → returns days.
- * Weeks are converted to days. Falls back to null if nothing parses.
+ * Save an identified plant to the signed-in user's garden.
+ *
+ * Atomic + idempotent:
+ *  - One transaction writes the userPlants doc, the catalog (`plants`) doc if
+ *    it doesn't exist yet, and links the scan to the new plant.
+ *  - The userPlants id is derived from the scan id, so repeated calls (double
+ *    click, retry after a timeout, two tabs) can never create a duplicate.
+ *    Scanning the same species again is a *new* scan → a new individual plant.
+ *  - If the scan history doc is missing (its own save failed earlier) it is
+ *    re-created inside the same transaction, so retry always recovers.
+ *
+ * @returns {Promise<{ userPlantId: string, plantId: string, created: boolean }>}
  */
-function parseFrequencyDays(text = '') {
-  if (!text) return null;
-  const match = text.match(/(\d+)/);
-  if (!match) return null;
-  const n = parseInt(match[1], 10);
-  return /week/i.test(text) ? n * 7 : n;
-}
-
-/**
- * Map Gemini's free-text sunlight requirement onto the short keys
- * sunlightLabel() understands (direct/partial/indirect/low/shade).
- */
-function inferSunlightKey(text = '') {
-  const t = text.toLowerCase();
-  if (t.includes('indirect')) return 'indirect';
-  if (t.includes('partial'))  return 'partial';
-  if (t.includes('low'))      return 'low';
-  if (t.includes('shade'))    return 'shade';
-  if (t.includes('direct') || t.includes('full')) return 'direct';
-  return '';
-}
-
-/**
- * Build the fields addPlantToCatalog() needs from a Gemini analysis
- * object. Any field Gemini didn't provide is simply omitted so
- * addPlantToCatalog's own defaults (0 / '' / []) apply.
- */
-function mapAnalysisToCatalogFields(analysis) {
-  if (!analysis) return {};
-
-  const wateringFrequency   = parseFrequencyDays(analysis.wateringGuide?.frequency);
-  const fertilizerFrequency = parseFrequencyDays(analysis.fertilizingGuide?.frequency);
-  const sunlight            = inferSunlightKey(analysis.sunlightGuide?.requirement);
-  const growthDays          = parseFrequencyDays(analysis.growthTimeline?.maturity);
-
-  return {
-    description:          analysis.overview ?? '',
-    sunlight:              sunlight || undefined,
-    wateringFrequency:     wateringFrequency ?? undefined,
-    fertilizerFrequency:   fertilizerFrequency ?? undefined,
-    growthDays:            growthDays ?? undefined,
-    pests:                 Array.isArray(analysis.commonPests) ? analysis.commonPests : undefined,
-  };
-}
-
-export async function saveScanToGarden(userId, plantData, analysis = null, scanId = null) {
-  if (!userId) throw new Error('User must be signed in to save to garden.');
-
-  const statusRaw = (plantData?.healthStatus || '').toUpperCase();
-  const hasAnomaly = plantData?.anomalies && plantData.anomalies !== 'None';
-  const healthStatus = statusRaw.includes('HEALTHY') && !hasAnomaly
-    ? 'HEALTHY'
-    : statusRaw.includes('SICK')
-      ? 'SICK'
-      : 'WARNING';
+export async function saveScanToGarden(userId, plantData, { analysis = null, scanId, scanRecord } = {}) {
+  if (!userId) throw new Error('Please sign in to save plants to your garden.');
+  if (!scanId) throw new Error('This scan is not ready to be saved yet. Please scan again.');
+  if (!isOnline()) throw new Error('You appear to be offline. Reconnect and tap Retry.');
 
   const plantName = plantData?.commonName || 'Unknown Plant';
-  let catalogPlant = await findPlantByName(plantName);
-  let plantId = catalogPlant?.id ?? null;
 
-  if (!catalogPlant) {
-    plantId = await addPlantToCatalog({
-      name: plantName,
-      scientificName: plantData?.scientificName,
-      imageUrl: plantData?.imageSrc,
-      ...mapAnalysisToCatalogFields(analysis),
-    });
-  } else {
-    // Existing catalog entry (e.g. created before this fix, or by an
-    // earlier scan that had no analysis yet) — backfill any fields
-    // it's still missing instead of leaving them empty forever.
-    const freshFields = mapAnalysisToCatalogFields(analysis);
-    const missingFields = Object.fromEntries(
-      Object.entries(freshFields).filter(([key, value]) => value !== undefined && !catalogPlant[key])
-    );
-    if (Object.keys(missingFields).length > 0) {
-      await updateDoc(doc(db, 'plants', plantId), missingFields);
+  // Reuse an existing catalog entry for this species when there is one.
+  const catalogMatch = await findPlantByName(plantName);
+  const plantId = catalogMatch?.id ?? catalogIdForSpecies(plantData?.scientificName, plantName);
+
+  const userPlantId = userPlantIdForScan(scanId);
+  const userPlantRef = doc(db, 'userPlants', userPlantId);
+  const scanRef = doc(db, 'identificationHistory', scanId);
+  const catalogRef = doc(db, 'plants', plantId);
+
+  return runTransaction(db, async (tx) => {
+    // — reads (all reads must come before any write) —
+    const [userPlantSnap, scanSnap, catalogSnap] = await Promise.all([
+      tx.get(userPlantRef), tx.get(scanRef), tx.get(catalogRef),
+    ]);
+
+    if (userPlantSnap.exists()) {
+      if (userPlantSnap.data().userId !== userId) {
+        throw new Error('This scan belongs to another account.');
+      }
+      return { userPlantId, plantId: userPlantSnap.data().plantId ?? plantId, created: false };
     }
-  }
+    if (scanSnap.exists() && scanSnap.data().userId !== userId) {
+      throw new Error('This scan belongs to another account.');
+    }
 
-  const docRef = await addDoc(collection(db, 'userPlants'), {
-    userId,
-    scanId: scanId ?? null,
-    plantId,
+    // — writes —
+    if (!catalogSnap.exists()) {
+      tx.set(catalogRef, buildCatalogDoc({
+        name: plantName,
+        scientificName: plantData?.scientificName,
+        imageUrl: plantData?.imageUrl,
+        ...mapAnalysisToCatalogFields(analysis),
+      }));
+    } else {
+      const missing = missingCatalogFields(catalogSnap.data(), analysis);
+      if (Object.keys(missing).length) tx.update(catalogRef, missing);
+    }
 
-    nickname:       plantData?.commonName     || 'My Plant',
-    commonName:     plantData?.commonName     || 'Unknown Plant',
-    scientificName: plantData?.scientificName || '',
-    imageUrl:       plantData?.imageSrc        || '',
+    tx.set(userPlantRef, {
+      userId,
+      scanId,
+      plantId,
 
-    healthStatus,
-    currentStage: 'Early Growth',
-    plantedDate:  serverTimestamp(),
+      nickname:       plantName,
+      commonName:     plantName,
+      scientificName: plantData?.scientificName || '',
+      imageUrl:       plantData?.imageUrl || '',
 
-    createdAt: serverTimestamp(),
+      healthStatus: toHealthStatus(plantData),
+      currentStage: 'Early Growth',
+      plantedDate:  serverTimestamp(),
+      createdAt:    serverTimestamp(),
+    });
+
+    if (scanSnap.exists()) {
+      tx.update(scanRef, { userPlantId });
+    } else if (scanRecord) {
+      tx.set(scanRef, { ...scanRecord, userId, userPlantId, scannedAt: serverTimestamp() });
+    }
+
+    return { userPlantId, plantId, created: true };
   });
-
-  return docRef.id;
 }
+
+/**
+ * Fill in catalog fields the AI analysis produced AFTER the plant was already
+ * saved (analysis runs in the background). Only adds fields that are still
+ * empty; never overwrites. Best-effort — failure is non-fatal.
+ */
+export async function enrichCatalogFromAnalysis(plantId, analysis) {
+  if (!plantId || !analysis) return;
+  const ref = doc(db, 'plants', plantId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const missing = missingCatalogFields(snap.data(), analysis);
+  if (Object.keys(missing).length) await updateDoc(ref, missing);
+}
+
+/** Remove one plant (and its reminders / growth logs / journals) from the garden. */
+export { removeUserPlantCascade as removeUserPlant } from './removeUserPlant';
 
 
 // ─────────────────────────────────────────────────────────────

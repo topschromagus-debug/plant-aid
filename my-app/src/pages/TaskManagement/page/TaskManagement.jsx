@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
-import { FullPageLoader, Topbar } from '../../../components/index';
+import { FullPageLoader, Topbar, Footer } from '../../../components/index';
 
 import {
   loadTaskManagerPage,
@@ -15,7 +15,6 @@ import {
 // React Icons
 import {
   MdCalendarMonth,MdAdd,MdErrorOutline,MdNotificationsActive,} from 'react-icons/md';
-import { IoLeaf } from 'react-icons/io5';
 import { MobileNav, TaskHeader,ActivePrescriptions,StatBar,TaskItem,TaskModal,Toast } from '../components/index';
 
 
@@ -259,18 +258,7 @@ export default function PlantAidTaskManager() {
       </main>
 
       {/* Footer */}
-     <footer className="bg-[#fbf8ff] border-t border-[#c8c5ca]/60 py-6 px-4 flex flex-col items-center gap-2 mt-auto pb-20 md:pb-6">
-        <div className="flex items-center gap-1.5">
-          <IoLeaf className="text-[#1b6b51]" />
-          <span className="text-base font-bold text-black dark:text-white">PlantAid</span>
-        </div>
-        <div className="flex gap-5">
-          <a className="text-xs text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#">Sign up</a>
-          <a className="text-xs text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#">Privacy Policy</a>
-          <a className="text-xs text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#">Help Center</a>
-        </div>
-        <p className="text-xs text-[#1b6b51]">© {new Date().getFullYear()} PlantAid. Botanical Precision.</p>
-      </footer>
+<div className="pb-20 md:pb-0"><Footer /></div>
 
     
 

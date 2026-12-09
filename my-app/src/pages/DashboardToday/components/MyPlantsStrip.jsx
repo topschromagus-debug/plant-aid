@@ -54,7 +54,7 @@ export default function MyPlantsStrip({ userPlants = [] }) {
           <PlantThumb
             key={plant.id}
             plant={plant}
-            onClick={() => navigate(`/plants/${plant.plantId}`)}
+            onClick={() => navigate(`/plants/${plant.id}`)}
           />
         ))}
       </div>

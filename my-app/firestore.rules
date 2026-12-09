@@ -1,0 +1,45 @@
+// RECOMMENDED Firestore security rules for Plant Aid.
+//
+// NOT DEPLOYED and NOT TESTED against the emulator — the repo previously had no
+// rules file, so whatever is live in the Firebase console is unknown to us.
+// Compare with the console, test in the Firebase Emulator, then deploy with
+// `firebase deploy --only firestore:rules`.
+//
+// Principle: every user-owned collection is readable/writable only by its owner,
+// enforced on the server (frontend checks alone can be bypassed).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function ownsExisting() { return isOwner(resource.data.userId); }
+    function creatingOwn() { return isOwner(request.resource.data.userId); }
+    // userId may never be changed to hand a record to someone else
+    function sameOwner() { return request.resource.data.userId == resource.data.userId; }
+
+    // Owner-only collections that carry a `userId` field.
+    match /userPlants/{id}          { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+    match /identificationHistory/{id} { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+    match /plantAnalysis/{id}       { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+    match /reminders/{id}           { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+    match /journals/{id}            { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+    match /stageLogs/{id}           { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
+
+    // Shared plant catalog: any signed-in user can read it and add a missing
+    // species (scans create entries). Updates may only touch enrichment fields,
+    // and nobody can delete catalog entries from the client.
+    match /plants/{id} {
+      allow read:   if signedIn();
+      allow create: if signedIn();
+      allow update: if signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['description','sunlight','wateringFrequency','fertilizerFrequency','growthDays','pests','diseases']);
+      allow delete: if false;
+    }
+
+    // Collections not listed above (users, tips, notifications, …) keep whatever
+    // rules you have today — add explicit owner rules for them before deploying
+    // this file, otherwise they become inaccessible (default deny).
+  }
+}
