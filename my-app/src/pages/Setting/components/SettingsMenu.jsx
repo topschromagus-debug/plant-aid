@@ -13,22 +13,19 @@ const THEME_OPTIONS = [
 
 // Tiny mock of the app in each theme, so the choice is visual.
 function ThemePreview({ value }) {
-  const light = (
-    <div className="absolute inset-0 bg-[#fbf8ff] p-2 space-y-1.5">
-      <div className="h-1.5 w-1/2 rounded bg-[#1b6b51]" />
-      <div className="h-6 rounded-md bg-white border border-[#c8c5ca]" />
-      <div className="h-1.5 w-3/4 rounded bg-[#c8c5ca]" />
+  // Fixed inline colours on purpose: the global dark layer remaps utility classes
+  // (bg-white, bg-[#fbf8ff]…), which would make the "Light" thumbnail look dark in dark mode.
+  const swatch = (c) => (
+    <div className="absolute inset-0 p-2 space-y-1.5" style={{ background: c.bg }}>
+      <div className="h-1.5 w-1/2 rounded" style={{ background: c.accent }} />
+      <div className="h-6 rounded-md" style={{ background: c.card, border: `1px solid ${c.line}` }} />
+      <div className="h-1.5 w-3/4 rounded" style={{ background: c.line }} />
     </div>
   );
-  const darkP = (
-    <div className="absolute inset-0 bg-[#0f0f0f] p-2 space-y-1.5">
-      <div className="h-1.5 w-1/2 rounded bg-[#4fc79b]" />
-      <div className="h-6 rounded-md bg-[#1c1c1f] border border-white/10" />
-      <div className="h-1.5 w-3/4 rounded bg-zinc-600" />
-    </div>
-  );
+  const light = swatch({ bg: '#fbf8ff', card: '#ffffff', line: '#c8c5ca', accent: '#1b6b51' });
+  const darkP = swatch({ bg: '#0f0f0f', card: '#1c1c1f', line: '#3f3f46', accent: '#4fc79b' });
   return (
-    <div className="relative h-16 w-full rounded-xl overflow-hidden border border-black/10 dark:border-white/10" aria-hidden="true">
+    <div className="relative h-12 sm:h-16 w-full rounded-xl overflow-hidden border border-black/10 dark:border-white/10" aria-hidden="true">
       {value === 'light' && light}
       {value === 'dark' && darkP}
       {value === 'system' && (
@@ -57,11 +54,11 @@ function AppearanceCard() {
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold text-[#1a1b22] dark:text-white">Theme</p>
-            <p className="text-xs text-[#47464a] dark:text-gray-400 truncate">{summary}</p>
+            <p className="text-xs text-[#47464a] dark:text-gray-400 break-words">{summary}</p>
           </div>
         </div>
 
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2 sm:gap-3" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
           {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
             const selected = mode === value;
             return (
@@ -71,18 +68,25 @@ function AppearanceCard() {
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setMode(value)}
-                className={`relative flex flex-col gap-2 p-2 rounded-2xl border-2 text-left transition-all active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b51] ${
+                className={`relative flex flex-col min-w-0 gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl border-2 text-left transition-all active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b51] ${
                   selected
                     ? 'border-[#1b6b51] bg-[#1b6b51]/5'
                     : 'border-transparent bg-zinc-50 dark:bg-zinc-800/60 hover:border-[#1b6b51]/40'
                 }`}
               >
-                <ThemePreview value={value} />
-                <span className="flex items-center justify-between gap-1 px-1 pb-0.5">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#1a1b22] dark:text-white">
-                    <Icon className="text-base text-[#47464a] dark:text-gray-300" /> {label}
-                  </span>
-                  {selected && <MdCheckCircle className="text-[#1b6b51] dark:text-[#4fc79b] text-base flex-shrink-0" />}
+                <span className="relative block">
+                  <ThemePreview value={value} />
+                  {/* Check sits on the preview so it never competes with the label for width */}
+                  {selected && (
+                    <MdCheckCircle
+                      aria-hidden="true"
+                      className="absolute top-1 right-1 text-base text-[#1b6b51] dark:text-[#4fc79b] bg-white dark:bg-zinc-900 rounded-full"
+                    />
+                  )}
+                </span>
+                <span className="flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 min-w-0 px-0.5 sm:px-1 pb-0.5 text-[11px] sm:text-xs font-bold text-[#1a1b22] dark:text-white">
+                  <Icon aria-hidden="true" className="hidden min-[360px]:block flex-shrink-0 text-sm sm:text-base text-[#47464a] dark:text-gray-300" />
+                  <span className="truncate">{label}</span>
                 </span>
               </button>
             );

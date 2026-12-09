@@ -262,7 +262,7 @@ export default function Login() {
       <TermsModal isOpen={showTerms} onClose={() => setShowTerms(false)} />
 
       {/* Visual Accent */}
-      <div className="fixed bottom-12 right-12 hidden lg:block max-w-[220px] opacity-40">
+      <div aria-hidden="true" className="fixed bottom-12 right-12 hidden lg:block max-w-[220px] opacity-40">
         <div className="flex flex-col items-end gap-2">
           <span className="text-sm font-bold text-emerald-800 text-right">Botanical Precision.</span>
           <div className="h-px w-24 bg-emerald-700" />

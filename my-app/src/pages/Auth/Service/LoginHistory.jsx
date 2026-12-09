@@ -57,7 +57,13 @@ export function subscribeLoginHistory(userId, onChange, maxItems = 5) {
     limit(maxItems),
   );
 
-  return onSnapshot(q, (snap) => {
-    onChange(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  });
+  return onSnapshot(
+    q,
+    (snap) => { onChange(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); },
+    (err) => {
+      // Never let a listener error go uncaught; show an empty list instead.
+      console.warn('Login history listener error:', err?.code || err?.message);
+      onChange([]);
+    },
+  );
 }

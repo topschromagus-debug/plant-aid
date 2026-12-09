@@ -1,0 +1,8 @@
+== /dashboard @1280: 24 controls
+NOOP button[Today]
+NOOP button[Refresh weather]
+== /collection @1280: 23 controls
+== /plants @1280: 26 controls
+NOOP button[Plants]
+NOOP button[All Plants]
+== /journal @1280: 23 controls

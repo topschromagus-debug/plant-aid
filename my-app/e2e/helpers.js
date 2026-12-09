@@ -34,3 +34,52 @@ export const ROUTES = [
   '/dashboard', '/collection', '/plants', '/journal', '/growth', '/reminders',
   '/task-management', '/diagnostic-scan', '/tips', '/history-logs', '/settings', '/profile',
 ];
+
+const ts = (d) => ({ timestampValue: new Date(d).toISOString() });
+const s = (v) => ({ stringValue: String(v) });
+async function put(col, id, fields) {
+  const r = await fetch(`${FS}/${col}/${id}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json', Authorization: 'Bearer owner' },
+    body: JSON.stringify({ fields }),
+  });
+  if (!r.ok) throw new Error(`seed ${col}/${id} ${r.status} ${await r.text()}`);
+}
+
+/** Seed plants / reminders / journals for a user (emulator only). */
+export async function seedGarden(uid) {
+  const names = [
+    'Monstera Deliciosa', 'Epipremnum aureum "Golden Pothos Extraordinarily Long Cultivar Name"',
+    'Ficus lyrata', 'Aloe vera', 'Sansevieria trifasciata Laurentii', 'Spathiphyllum wallisii',
+  ];
+  const ids = [];
+  for (let i = 0; i < names.length; i++) {
+    const id = `seedplant${i}_${uid.slice(0, 6)}`;
+    ids.push(id);
+    await put('plants', `cat${i}`, {
+      name: s(names[i]), scientificName: s(names[i]), imageUrl: s(''),
+      description: s('A hardy houseplant.'), sunlight: s('Bright indirect'),
+      wateringFrequency: s('Weekly'), fertilizerFrequency: s('Monthly'), growthDays: { integerValue: '90' },
+    });
+    await put('userPlants', id, {
+      userId: s(uid), plantId: s(`cat${i}`), nickname: s(names[i]), commonName: s(names[i]),
+      scientificName: s(names[i]), imageUrl: s(''),
+      healthStatus: s(['HEALTHY', 'WARNING', 'SICK'][i % 3]), currentStage: s('Early Growth'),
+      plantedDate: ts(Date.now() - 20 * 864e5), createdAt: ts(Date.now() - i * 36e5),
+    });
+  }
+  const types = ['WATER', 'FERTILIZE', 'REPOT', 'CUSTOM'];
+  for (let i = 0; i < 6; i++) {
+    await put('reminders', `rem${i}_${uid.slice(0, 6)}`, {
+      userId: s(uid), userPlantId: s(ids[i % ids.length]), title: s(`Reminder ${i} for a plant with a long descriptive title`),
+      type: s(types[i % 4]), reminderDate: ts(Date.now() + (i - 2) * 864e5), completed: { booleanValue: false },
+      createdAt: ts(Date.now()),
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    await put('journals', `jr${i}_${uid.slice(0, 6)}`, {
+      userId: s(uid), userPlantId: s(ids[i]), customPlantLabel: s(''), title: s(`Journal entry number ${i}`),
+      content: s('Watered and rotated the pot. '.repeat(12)), imageUrl: s(''), createdAt: ts(Date.now() - i * 864e5), updatedAt: ts(Date.now()),
+    });
+  }
+  return ids;
+}
