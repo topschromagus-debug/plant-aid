@@ -15,6 +15,7 @@ import {
   getDocs,
   getDoc,
   doc,
+  onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
 import {
@@ -115,6 +116,25 @@ function isNetworkErrorSafe(err) {
  * @param {string} scanId
  * @returns {Promise<ScanRecord|null>}
  */
+/**
+ * Live feed of the newest scans. Calls onData(records) now and whenever a scan is added
+ * or changed (e.g. saved from the scanner). Returns an unsubscribe function.
+ */
+export function subscribeRecentScans(userId, onData, onError, pageSize = 20) {
+  if (!userId) return () => {};
+  const q = query(
+    collection(db, 'identificationHistory'),
+    where('userId', '==', userId),
+    orderBy('scannedAt', 'desc'),
+    limit(pageSize),
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))),
+    (err) => onError?.(err),
+  );
+}
+
 export async function fetchScanById(scanId) {
   const userId = getActiveUserId();
   return remoteThenLocalDoc(userId, 'identificationHistory', scanId, async () => {

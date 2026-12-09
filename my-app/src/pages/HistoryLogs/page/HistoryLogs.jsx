@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, Footer, MobileNav } from '../../../components/index';
 
 import {
   loadHistoryScreenData,
+  subscribeRecentScans,
   fetchScanHistory,
   deleteScanRecord,
   deriveStatusType,
@@ -198,6 +199,37 @@ export default function ScanningHistoryLogs() {
     })();
   }, [userId]);
 
+  // Live: scans saved while this page is open appear at the top. Only NEW ids are added,
+  // so pagination, filters and anything the user already loaded stay untouched; ids the
+  // user just deleted are never re-added by a late snapshot.
+  const deletedIdsRef = useRef(new Set());
+  const recordsRef = useRef(records);
+  useEffect(() => { recordsRef.current = records; });
+  useEffect(() => {
+    if (!userId) return undefined;
+    return subscribeRecentScans(
+      userId,
+      (live) => {
+        // Computed outside the state updaters so StrictMode double-invocation cannot double-count.
+        const have = new Set(recordsRef.current.map((r) => r.id));
+        const fresh = live.filter((r) => !have.has(r.id) && !deletedIdsRef.current.has(r.id));
+        if (fresh.length === 0) return;
+        recordsRef.current = [...fresh, ...recordsRef.current]; // dedupe back-to-back snapshots
+        setRecords((prev) => {
+          const ids = new Set(prev.map((r) => r.id));
+          return [...fresh.filter((r) => !ids.has(r.id)), ...prev];
+        });
+        setStats((s) => fresh.reduce((acc, r) => ({
+          total: acc.total + 1,
+          healthy: acc.healthy + (r.isHealthy ? 1 : 0),
+          diseased: acc.diseased + (!r.isHealthy && r.detectedDisease?.trim() ? 1 : 0),
+          unknown: acc.unknown + (!r.isHealthy && !r.detectedDisease?.trim() ? 1 : 0),
+        }), s));
+      },
+      (err) => console.warn('Live history updates unavailable:', err?.message),
+    );
+  }, [userId]);
+
   // ── Load more (pagination) ───────────────────────────────
   const handleLoadMore = useCallback(async () => {
     if (!userId || !lastDoc || loadingMore) return;
@@ -222,6 +254,7 @@ export default function ScanningHistoryLogs() {
     if (!deleteTarget) return;
     setDeletingId(deleteTarget);
     try {
+      deletedIdsRef.current.add(deleteTarget);
       await deleteScanRecord(deleteTarget);
       setRecords((prev) => prev.filter((r) => r.id !== deleteTarget));
       setStats((prev) => {

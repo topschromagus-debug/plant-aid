@@ -8,6 +8,7 @@ import {
  'react-icons/md';
 import {CalendarCard,DailyCare,MyPlantsStrip,UpcomingTasks,WeatherInsight} from '../components/index'
 import { useGreeting } from '../../../utils/useGreeting';
+import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
 import { Footer, MobileNav, Topbar, FullPageLoader } from '../../../components/index';
 
 
@@ -52,6 +53,9 @@ export default function DashboardToday() {
       }
     })();
   }, [userId]);
+
+  // Live: a plant saved/removed anywhere updates "My Plants" without a refresh.
+  useLiveUserPlants(userId, (plants) => setDashData((prev) => ({ ...prev, userPlants: plants })));
 
   // ── Complete a reminder (optimistic update) ──────────────
   const handleCompleteReminder = useCallback(async (reminderId) => {

@@ -133,6 +133,12 @@ useEffect(() => {
                   <a
                     key={item.key}
                     href={item.path}
+                    onClick={(e) => {
+                      // SPA navigation (no full reload); let modified clicks open a new tab.
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigate(item.path);
+                    }}
                     className={`text-sm px-3 py-1.5 rounded-lg transition-colors ${
                       isActive
                         ? 'font-bold text-black dark:text-white bg-[#f0eff9] dark:bg-zinc-800'
@@ -149,7 +155,12 @@ useEffect(() => {
             <div className="flex items-center gap-1.5">
 
               {/* Search */}
-              <button className="w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors">
+              <button
+                onClick={() => navigate('/plants')}
+                aria-label="Search plants"
+                title="Search plants"
+                className="w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors"
+              >
                 <MdSearch className="text-base" />
               </button>
 
@@ -157,6 +168,7 @@ useEffect(() => {
               <div className="relative" ref={notifRef}>
                 <button
                   onClick={() => setShowNotifications((v) => !v)}
+                  aria-label="Notifications"
                   className={`w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors relative ${
                     showNotifications ? 'bg-[#f0eff9]' : ''
                   }`}
@@ -182,6 +194,7 @@ useEffect(() => {
               {/* Add Reminder */}
               <button
                 onClick={() => setShowModal(true)}
+                aria-label="Add reminder"
                 className="flex items-center gap-1.5 px-3 h-[34px] bg-[#1b6b51] text-white text-[13px] font-bold rounded-lg hover:bg-[#164f3c] active:scale-95 transition-all"
                
               >

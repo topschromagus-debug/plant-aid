@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './fixtures.js';
 import fs from 'node:fs';
 import { seedUser, seedGarden, login, ROUTES } from './helpers.js';
 

@@ -45,8 +45,9 @@ test.describe('authenticated pages (needs emulators)', () => {
   for (const mode of ['light', 'dark']) {
     test(`all routes, ${mode}`, async ({ page }) => {
       test.setTimeout(600_000);
-      let u;
-      try { u = await seedUser(); } catch { test.skip(true, 'Firebase emulators are not running'); }
+      const up = await fetch('http://127.0.0.1:9099/').then(() => true).catch(() => false);
+      test.skip(!up, 'Firebase emulators are not running');
+      const u = await seedUser();
       await setTheme(page, mode);
       await login(page, u);
       const problems = [];

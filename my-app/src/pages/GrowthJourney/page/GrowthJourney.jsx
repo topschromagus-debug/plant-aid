@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, MobileSectionNav, SectionHeader, Footer } from '../../../components/index';
@@ -121,6 +122,16 @@ export default function GrowthJourney() {
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  // Live: add newly saved plants / drop removed ones. Existing entries are kept as-is so an
+  // in-flight optimistic stage change is never clobbered.
+  useLiveUserPlants(userId, (live) => setUserPlants((prev) => {
+    if (prev.length === 0 && live.length === 0) return prev;
+    const have = new Map(prev.map((p) => [p.id, p]));
+    const merged = live.map((p) => have.get(p.id) ?? p);
+    const unchanged = merged.length === prev.length && merged.every((p, i) => p === prev[i]);
+    return unchanged ? prev : merged;
+  }));
 
   // ── 3. Jump to stage by clicking the timeline ─────────────
   const handleStageSelect = useCallback(async (idx) => {

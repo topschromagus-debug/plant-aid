@@ -20,6 +20,7 @@ import {
   doc,
   updateDoc,
   runTransaction,
+  onSnapshot,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
@@ -39,6 +40,9 @@ import {
   updateDocOnlineFirst,
   getActiveUserId,
   isOnline,
+  readAll,
+  upsertServerDocs,
+  dropFromCache,
 } from '../../../offline/offlineStore';
 
 // ─────────────────────────────────────────────────────────────
@@ -63,6 +67,35 @@ export async function fetchUserPlants(userId) {
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
   return sortByCreatedDesc(docs);
+}
+
+/**
+ * Live view of the user's plants. Calls onData(plants) immediately with the current
+ * server state and again whenever a plant is added, changed or removed (from this
+ * device or any other), so pages update without a manual refresh.
+ * Also keeps the offline cache in step, including removals.
+ * Returns an unsubscribe function.
+ */
+export function subscribeUserPlants(userId, onData, onError) {
+  if (!userId) return () => {};
+  const q = query(
+    collection(db, 'userPlants'),
+    where('userId', '==', userId),
+    orderBy('createdAt', 'desc'),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      // 'estimate' gives just-saved docs a usable createdAt before the server confirms it
+      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+      const liveIds = new Set(docs.map((d) => d.id));
+      const stale = readAll(userId, 'userPlants').map((d) => d.id).filter((id) => !liveIds.has(id) && !id.startsWith('local_'));
+      dropFromCache(userId, 'userPlants', stale);
+      upsertServerDocs(userId, 'userPlants', docs);
+      onData(sortByCreatedDesc(docs));
+    },
+    (err) => onError?.(err),
+  );
 }
 
 export async function fetchUserPlantById(userPlantId) {

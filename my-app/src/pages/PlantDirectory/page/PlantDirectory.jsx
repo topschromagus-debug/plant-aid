@@ -1,4 +1,5 @@
 import{ useState, useDeferredValue, useEffect, useCallback, useRef } from 'react';
+import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, MobileNav, Footer, ConfirmDialog } from '../../../components/index';
@@ -69,6 +70,16 @@ export default function PlantDirectory() {
       }
     })();
   }, [userId]);
+
+  // Live: keep the "added" badges in step with the garden. Ignored while a toggle is in
+  // flight so the optimistic state does not flicker.
+  const togglingRef = useRef(togglingIds);
+  useEffect(() => { togglingRef.current = togglingIds; });
+  useLiveUserPlants(userId, (live) => {
+    if (togglingRef.current.size > 0) return;
+    const next = new Set(live.map((p) => p.plantId));
+    setAddedIds((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
+  });
 
   // ── Toggle garden membership ──────────────────────────────
   const toggleGarden = useCallback(async (plant) => {
