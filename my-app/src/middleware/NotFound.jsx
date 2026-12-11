@@ -70,7 +70,7 @@ export default function NotFound() {
           <a className="text-zinc-400 hover:text-emerald-700 transition-colors text-xs font-medium" href="#">Privacy Policy</a>
           <a className="text-zinc-400 hover:text-emerald-700 transition-colors text-xs font-medium" href="#">Help Center</a>
         </div>
-        <p className="text-xs text-zinc-500 font-medium mt-1">
+        <p className="text-xs text-zinc-400/60 font-medium mt-1">
           © {new Date().getFullYear()} PlantAid. Botanical Precision.
         </p>
       </footer>

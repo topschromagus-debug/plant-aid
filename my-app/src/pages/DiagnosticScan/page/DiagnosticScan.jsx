@@ -1,14 +1,24 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { conditionProblemTitles } from '../../../service/plantProblems';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 
 import { Topbar, FullPageLoader, MobileNav, Footer } from '../../../components/index';
-import { fetchScanHistory } from '../services/Diagnostic';
-import useScanSession from '../hooks/useScanSession';
+import {
+  runScanPipeline,
+  fetchScanHistory,
+
+} from '../services/Diagnostic';
+import {
+  runAnalysisPipeline,
+} from '../services/PlantAnalysis';
+import { saveScanToGarden } from '../../GardenDashboard/services/GardenService';
 
 import {  ScanSuccessModal } from '../components/index';
 import { MdErrorOutline, MdBiotech, MdHistory } from 'react-icons/md';
-import {BentoGridTips,NotAPlantCard,PlantIdResultPanel,ScanHistory,ScannerViewport,SaveStatusBar} from '../components/index'
+import {BentoGridTips,NotAPlantCard,PlantIdResultPanel,ScanHistory,ScannerViewport} from '../components/index'
+import { useScanCache } from '../hooks/useScanCache';
+import ScanTips from '../../../components/ScanTips';
 
 
 export default function DiagnosticScan() {
@@ -17,33 +27,42 @@ export default function DiagnosticScan() {
   const { currentUser } = useAuth();
   const userId = currentUser?.uid ?? null;
 
-  const [activeOrgan, setActiveOrgan] = useState('Auto');
+  // ── Scanner state ────────────────────────────────────────
+  const [activeOrgan,    setActiveOrgan]    = useState('Auto');
+  const [preview,        setPreview]        = useState('');
+  const [scanning,       setScanning]       = useState(false);
+  const [scanResult,     setScanResult]     = useState(null);
+  const [scanError,      setScanError]      = useState(null);
+  const [scanId,         setScanId]         = useState(null);
+
+  // ── Gemini analysis state ────────────────────────────────
+  const [analysis,        setAnalysis]        = useState(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError,   setAnalysisError]   = useState(null);
 
   // ── History ──────────────────────────────────────────────
   const [history,        setHistory]        = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
-  const refreshHistory = useCallback(() => {
-    if (!userId) return;
-    fetchScanHistory(userId, 8).then(setHistory).catch(() => {});
-  }, [userId]);
+  // ── NEW: Success modal state ─────────────────────────────
+  const [modalOpen,    setModalOpen]    = useState(false);
+  const [modalPlantData, setModalPlantData] = useState(null);
 
-  // Shared scan flow (identify → auto-save → analysis). Same code the mobile Quick Scan uses.
-  const {
-    preview, scanning, busyLabel,
-    scanResult, scanError,
-    analysis, analysisLoading, analysisError,
-    modalOpen, setModalOpen, modalPlantData,
-    saveStatus, saveError, persistToGarden,
-    startScan, retryScan, reset,
-  } = useScanSession(userId, { hydrateFromCache: true, onIdentified: refreshHistory });
+  // ── NEW: save-to-garden feedback state ───────────────────
+  const [saving,  setSaving]  = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [savedUserPlantId, setSavedUserPlantId] = useState(null); // set after Save to My Garden
+
+  // ── Scan cache (survives page reload) ────────────────────
+  const { cached, saveCache, clearCache } = useScanCache(userId);
 
   // ── Load scan history on mount ───────────────────────────
   useEffect(() => {
     if (!userId) { setLoadingHistory(false); return; }
     (async () => {
       try {
-        setHistory(await fetchScanHistory(userId, 8));
+        const data = await fetchScanHistory(userId, 8);
+        setHistory(data);
       } catch (err) {
         console.error('Scan history load error:', err);
       } finally {
@@ -52,16 +71,145 @@ export default function DiagnosticScan() {
     })();
   }, [userId]);
 
+  // ── Hydrate scan state from cache once userId resolves ───
+  useEffect(() => {
+    if (cached?.scanResult) {
+      setScanResult(cached.scanResult);
+      setAnalysis(cached.analysis || null);
+      setScanId(cached.scanId || null);
+      setActiveOrgan(cached.activeOrgan || 'Auto');
+      // blob preview URLs die on reload — fall back to Plant.id's own image
+      setPreview(cached.scanResult.suggestions?.[0]?.imageUrl || '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cached]);
+
+
   const handleScanAnother = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
+  fileInputRef.current?.click();
+}, []);
 
-  const handleFileSelected = useCallback((fileOrFiles) => {
-    const organ = activeOrgan === 'Auto' ? undefined : activeOrgan.toLowerCase();
-    startScan(fileOrFiles, { organ });
-  }, [startScan, activeOrgan]);
+  // ── Handle file(s) → Plant.id → Gemini ───────────────────
+  // CHANGED: fileOrFiles can now be a single File OR a File[] (3-9
+  // photos) coming from ScannerViewport's multi-capture/multi-select flow.
+  const handleFileSelected = useCallback(async (fileOrFiles) => {
+    if (!userId) return;
 
-  const handleRetry = reset;
+    const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
+    if (files.length === 0 || !files[0]) return;
+
+    const localUrl = URL.createObjectURL(files[0]);
+    setPreview(localUrl);
+    setScanResult(null);
+    setScanError(null);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setScanId(null);
+    setScanning(true);
+
+    // Close modal if it was open from a previous scan
+    setModalOpen(false);
+    setModalPlantData(null);
+    setSaveError(null);
+    setSavedUserPlantId(null);
+
+    try {
+      const organ = activeOrgan === 'Auto' ? undefined : activeOrgan.toLowerCase();
+
+      // ── Step 1: Plant.id identification (single file or multi-photo array) ──
+      const { scanId: newScanId, result } = await runScanPipeline(
+        userId,
+        files.length === 1 ? files[0] : files,
+        { organ },
+      );
+      setScanResult(result);
+      setScanId(newScanId);
+      saveCache({ scanResult: result, scanId: newScanId, activeOrgan });
+
+      if (result.isPlant) {
+        fetchScanHistory(userId, 8).then(setHistory).catch(() => {});
+      }
+
+      setScanning(false);
+
+      // ── NEW: Show success modal after successful plant scan ──
+      if (result.isPlant && result.suggestions?.length > 0) {
+        const topMatch = result.suggestions[0];
+        const confidence = Math.round((topMatch?.probability ?? 0) * 100);
+
+        setModalPlantData({
+          commonName:     topMatch?.commonNames?.[0] || topMatch?.name || 'Unknown Plant',
+          scientificName: topMatch?.name || '',
+          imageSrc:       topMatch?.imageUrl || localUrl,
+          confidence,
+          healthStatus:   result.isHealthy ? 'Healthy' : 'Needs Attention',
+          // Diseases from the health check + problems seen on the leaves/stem
+          anomalies:      [
+                            ...(result.diseases ?? []).map(d => d.commonNames?.[0] || d.name),
+                            ...conditionProblemTitles(result.condition),
+                          ].join(', ') || 'None',
+          condition:      result.condition ?? null,
+        });
+        setModalOpen(true);
+      }
+
+      // ── Step 2: Gemini analysis (runs after scan completes) ──
+      if (result.isPlant && result.suggestions?.length > 0) {
+        setAnalysisLoading(true);
+        setAnalysisError(null);
+        try {
+          const { analysis: geminiAnalysis } = await runAnalysisPipeline(userId, newScanId, result);
+          setAnalysis(geminiAnalysis);
+          saveCache({ analysis: geminiAnalysis });
+        } catch (geminiErr) {
+          console.error('Gemini analysis error:', geminiErr);
+          setAnalysisError(geminiErr.message || 'Gemini analysis failed. You can still view the identification results.');
+        } finally {
+          setAnalysisLoading(false);
+        }
+      }
+
+    } catch (err) {
+      console.error('Scan error:', err);
+      setScanError(err.message || 'Scan failed. Please try again.');
+      setScanning(false);
+    }
+  }, [userId, activeOrgan, saveCache]);
+
+  // ── Reset ────────────────────────────────────────────────
+  const handleRetry = useCallback(() => {
+    setScanResult(null);
+    setScanError(null);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setPreview('');
+    setScanId(null);
+    setModalOpen(false);
+    setModalPlantData(null);
+    setSaveError(null);
+    setSavedUserPlantId(null);
+    clearCache();
+  }, [clearCache]);
+
+  // ── CHANGED: Modal save handler — actually writes to Firestore now ──
+   const handleModalSave = useCallback(async () => {
+    if (!userId || !modalPlantData || savedUserPlantId) return;
+ 
+    setSaving(true);
+    setSaveError(null);
+    try {
+      // Saved: keep the pop-up open so the user can keep reading the tips
+      // and tap "Remind me to check this plant in 3 days".
+      const newUserPlantId = await saveScanToGarden(userId, modalPlantData, analysis, scanId);
+      setSavedUserPlantId(newUserPlantId || 'saved');
+    } catch (err) {
+      console.error('Save to garden error:', err);
+      setSaveError(err.message || 'Could not save to your garden. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }, [userId, modalPlantData, analysis, scanId, savedUserPlantId]);
+ 
 
   if (loadingHistory && !currentUser) {
     return <FullPageLoader message="Preparing diagnostic scanner" />;
@@ -90,13 +238,27 @@ export default function DiagnosticScan() {
        <ScanSuccessModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSave={persistToGarden}
+        onSave={handleModalSave}
         onViewDetails={() => setModalOpen(false)}
-        onViewGarden={() => navigate('/collection')}
         plantData={modalPlantData}
-        saveStatus={saveStatus ?? 'manual'}
+        saving={saving}
+        analysisLoading={analysisLoading}   // ← new prop
+        savedText={savedUserPlantId ? `${modalPlantData?.commonName ?? 'The plant'} was added to My Collection.` : null}
         saveError={saveError}
-      />
+        onOpenGarden={() => { setModalOpen(false); navigate('/collection'); }}
+      >
+        {/* Problems & tips appear right after the scan */}
+        {modalPlantData && (
+          <ScanTips
+            key={`modal-${scanId}`}
+            plantName={modalPlantData.commonName}
+            scientificName={modalPlantData.scientificName}
+            condition={modalPlantData.condition ?? null}
+            userId={userId}
+            userPlantId={savedUserPlantId && savedUserPlantId !== 'saved' ? savedUserPlantId : null}
+          />
+        )}
+      </ScanSuccessModal>
       <main className="flex-grow flex flex-col items-center px-4 md:px-6 py-8 max-w-7xl mx-auto w-full gap-6 pb-28 lg:pb-8">
 
         <div className="w-full max-w-3xl flex items-center justify-between gap-4">
@@ -133,10 +295,15 @@ export default function DiagnosticScan() {
           <div className="w-full max-w-3xl flex items-center gap-2 bg-red-50 border border-red-100 text-red-600 text-sm rounded-2xl px-4 py-3">
             <MdErrorOutline className="flex-shrink-0 text-lg" />
             <span>{scanError}</span>
-            <span className="ml-auto flex items-center gap-3 flex-shrink-0">
-              <button onClick={retryScan} className="text-xs font-bold underline hover:opacity-70">Try again</button>
-              <button onClick={reset} className="text-xs font-bold underline hover:opacity-70">Dismiss</button>
-            </span>
+            <button onClick={handleRetry} className="ml-auto text-xs font-bold underline hover:opacity-70">Dismiss</button>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="w-full max-w-3xl flex items-center gap-2 bg-red-50 border border-red-100 text-red-600 text-sm rounded-2xl px-4 py-3">
+            <MdErrorOutline className="flex-shrink-0 text-lg" />
+            <span>{saveError}</span>
+            <button onClick={() => setSaveError(null)} className="ml-auto text-xs font-bold underline hover:opacity-70">Dismiss</button>
           </div>
         )}
 
@@ -145,7 +312,8 @@ export default function DiagnosticScan() {
     <input
       ref={fileInputRef}
       type="file"
-            className="hidden"
+      accept="image/*"
+      className="hidden"
       onChange={(e) => {
         const file = e.target.files?.[0];
         if (file) handleFileSelected(file);
@@ -163,22 +331,12 @@ export default function DiagnosticScan() {
   </div>
 )}
 
-        {scanResult?.isPlant && (
-          <SaveStatusBar
-            saveStatus={saveStatus}
-            saveError={saveError}
-            onSave={persistToGarden}
-            onViewCollection={() => navigate('/collection')}
-          />
-        )}
-
         {!scanResult ? (
           <ScannerViewport
             activeOrgan={activeOrgan}
             setActiveOrgan={setActiveOrgan}
             onFileSelected={handleFileSelected}
             scanning={scanning}
-            statusLabel={busyLabel}
             preview={preview}
           />
         ) : scanResult.isPlant ? (

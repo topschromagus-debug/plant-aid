@@ -1,7 +1,7 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { IoLeaf } from 'react-icons/io5';
-import { MdAdd } from 'react-icons/md';
+
 import { ProfileDropdown } from '../../../components/index';
 import { NAV_ITEMS } from '../../../constant/sectionNavList';
 
@@ -68,13 +68,6 @@ export default function TasksHeader({ setModalOpen }) {
 
         {/* Right side */}
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => setModalOpen(true)}
-            className="hidden sm:flex items-center gap-1.5 bg-[#1b6b51] text-white px-4 py-2 rounded-xl text-sm font-semibold hover:opacity-90 transition-all active:scale-95"
-          >
-            <MdAdd className="text-base" />
-            Schedule Task
-          </button>
 
           <ProfileDropdown />
         </div>

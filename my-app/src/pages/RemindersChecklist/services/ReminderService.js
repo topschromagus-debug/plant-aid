@@ -17,12 +17,12 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { markReminderDone } from '../../../service/careSchedule';
 import {
   readAll,
   remoteThenLocal,
   remoteThenLocalDoc,
   createDocOnlineFirst,
-  updateDocOnlineFirst,
   deleteDocOnlineFirst,
   upsertAndReapply,
   getActiveUserId,
@@ -198,8 +198,7 @@ export async function createReminder(data) {
 }
 
 export async function setReminderCompleted(reminderId, completed) {
-  const userId = getActiveUserId();
-  await updateDocOnlineFirst(userId, 'reminders', reminderId, { completed });
+  await markReminderDone(reminderId, completed);
 }
 
 export async function deleteReminder(reminderId) {

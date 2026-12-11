@@ -7,7 +7,6 @@
 import {
   doc,
   getDoc,
-  setDoc,
   updateDoc,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -144,58 +143,4 @@ export const DEFAULT_SETTINGS = {
   diseaseAlerts:     true,
   communityUpdates:  false,
   pushNotifications: true,
-  autoSaveScans:     true,   // Auto-Save Scanned Plants (missing value ⇒ enabled)
 };
-
-
-// ─────────────────────────────────────────────────────────────
-// 7. AUTO-SAVE SCANNED PLANTS PREFERENCE
-//    Stored at users/{uid}.settings.autoSaveScans (same map as the other
-//    toggles). A MISSING value means "enabled"; only an explicit `false`
-//    disables it, so old accounts keep the default and an explicit choice is
-//    never overwritten. A per-user localStorage mirror is only a fallback for
-//    when the server cannot be reached.
-// ─────────────────────────────────────────────────────────────
-
-const mirrorKey = (uid) => `plantaid.autoSaveScans.${uid}`;
-
-export function readAutoSaveMirror(uid) {
-  try {
-    const v = window.localStorage.getItem(mirrorKey(uid));
-    return v === 'true' ? true : v === 'false' ? false : null;
-  } catch { return null; }
-}
-
-function writeAutoSaveMirror(uid, value) {
-  try { window.localStorage.setItem(mirrorKey(uid), String(value)); } catch { /* ignore */ }
-}
-
-/** Missing/undefined/null ⇒ true. Only an explicit false disables. */
-export function resolveAutoSave(value) {
-  return value !== false;
-}
-
-/**
- * Current preference, read from the backend so every device agrees.
- * Resolves to true/false. If the backend is unreachable it falls back to the
- * last confirmed value on this device, then to the default (enabled).
- */
-export async function fetchAutoSavePreference(uid) {
-  if (!uid) return true;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    const value = resolveAutoSave(snap.exists() ? snap.data()?.settings?.autoSaveScans : undefined);
-    writeAutoSaveMirror(uid, value);
-    return value;
-  } catch (err) {
-    console.warn('Auto-save preference unavailable, using last known value:', err?.message);
-    return resolveAutoSave(readAutoSaveMirror(uid) ?? undefined);
-  }
-}
-
-/** Persist the preference (merge: other settings and profile fields are untouched). */
-export async function setAutoSavePreference(uid, enabled) {
-  if (!uid) throw new Error('No user ID provided.');
-  await setDoc(doc(db, 'users', uid), { settings: { autoSaveScans: !!enabled } }, { merge: true });
-  writeAutoSaveMirror(uid, !!enabled);
-}

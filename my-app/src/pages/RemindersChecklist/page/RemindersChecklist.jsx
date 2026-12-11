@@ -2,11 +2,6 @@ import  { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { FullPageLoader, SectionHeader,MobileSectionNav,Topbar, Footer } from '../../../components/index';
 
-import {
-
-  MdAddCircleOutline,
-
-} from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 
 import {
@@ -128,10 +123,7 @@ export default function RemindersChecklist() {
             </div>
             <p className="text-base font-bold text-[#1b6b51] mb-1">All caught up!</p>
             <p className="text-sm text-neutral-500">Your garden is thriving today.</p>
-            <button onClick={() => setShowModal(true)} className="mt-4 flex items-center gap-1.5 px-4 py-2 bg-[#1b6b51] text-white text-xs font-bold rounded-xl hover:bg-[#164f3c] active:scale-95 transition-all">
-              <MdAddCircleOutline className="text-sm" />
-              Add a reminder
-            </button>
+            <p className="mt-3 text-xs text-[#47464a]">Add a plant to your garden and PlantAid creates its care tasks for you.</p>
           </div>
         ) : (
           <div>

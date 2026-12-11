@@ -10,12 +10,13 @@ import { useAuth } from '../pages/Auth/Service/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Notification, AddReminderModal } from './index';
 
-import { subscribeNotifications, markReminderCompleted , checkAndNotifyOverdueReminders} from '../service/notificationService';
+import { subscribeNotifications, checkAndNotifyOverdueReminders } from '../service/notificationService';
+import { markReminderDone } from '../service/careSchedule';
+import usePhoneReminders from '../hooks/usePhoneReminders';
 import { subscribeLoginHistory } from '../pages/Auth/Service/LoginHistory';
 
 import {
   MdSearch,
-  MdAddCircleOutline,
   MdNotificationsActive,
 } from 'react-icons/md';
 import { TbPlant2 } from 'react-icons/tb';
@@ -96,13 +97,16 @@ useEffect(() => {
   const handleDismiss = async (id) => {
     setDismissing(id);
     try {
-      await markReminderCompleted(id);
+      await markReminderDone(id, true); // also schedules the next task
     } catch (err) {
       console.error('Failed to dismiss reminder:', err);
     } finally {
       setDismissing(null);
     }
   };
+
+  // Phone notification for every task that becomes due
+  usePhoneReminders(currentUser?.uid, reminders);
 
   const unreadCount = reminders.filter((n) => n.unread).length;
 
@@ -133,12 +137,6 @@ useEffect(() => {
                   <a
                     key={item.key}
                     href={item.path}
-                    onClick={(e) => {
-                      // SPA navigation (no full reload); let modified clicks open a new tab.
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                      e.preventDefault();
-                      navigate(item.path);
-                    }}
                     className={`text-sm px-3 py-1.5 rounded-lg transition-colors ${
                       isActive
                         ? 'font-bold text-black dark:text-white bg-[#f0eff9] dark:bg-zinc-800'
@@ -155,12 +153,7 @@ useEffect(() => {
             <div className="flex items-center gap-1.5">
 
               {/* Search */}
-              <button
-                onClick={() => navigate('/plants')}
-                aria-label="Search plants"
-                title="Search plants"
-                className="w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors"
-              >
+              <button className="w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors">
                 <MdSearch className="text-base" />
               </button>
 
@@ -168,7 +161,6 @@ useEffect(() => {
               <div className="relative" ref={notifRef}>
                 <button
                   onClick={() => setShowNotifications((v) => !v)}
-                  aria-label="Notifications"
                   className={`w-[34px] h-[34px] rounded-lg border border-[#c8c5ca]/40 flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors relative ${
                     showNotifications ? 'bg-[#f0eff9]' : ''
                   }`}
@@ -191,16 +183,7 @@ useEffect(() => {
                 )}
               </div>
 
-              {/* Add Reminder */}
-              <button
-                onClick={() => setShowModal(true)}
-                aria-label="Add reminder"
-                className="flex items-center gap-1.5 px-3 h-[34px] bg-[#1b6b51] text-white text-[13px] font-bold rounded-lg hover:bg-[#164f3c] active:scale-95 transition-all"
-               
-              >
-                <MdAddCircleOutline className="text-sm " />
-                <p className="hidden lg:block">Add Reminder</p>
-              </button>
+              {/* Care tasks are created automatically by PlantAid (no manual Add Reminder). */}
 
             </div>
           </div>

@@ -158,9 +158,9 @@ export function getSeasonalTip(weather) {
 
   switch (season.key) {
     case 'rainy':
-      return `${season.label} is here — frequent rain means water sparingly and keep drainage clear to prevent root rot.`;
+      return `${season.label} is here. It rains a lot, so water less and make sure water can drain out of your pots.`;
     case 'dry':
-      return `${season.label} is here — soil dries out fast, so check moisture often and water deeply in the morning.`;
+      return `${season.label} is here. The soil dries fast, so feel the soil often and water well in the morning.`;
     case 'winter':
       return 'Winter dormancy has set in — cut back on watering and fertiliser while growth slows.';
     case 'summer':

@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, connectAuthEmulator } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 // ── REMOVED: getStorage import ──
 
 const firebaseConfig = {
@@ -17,12 +17,5 @@ const app = initializeApp(firebaseConfig);
 export const auth    = getAuth(app);
 export const db      = getFirestore(app);
 // ── REMOVED: export const storage = getStorage(app) ──
-
-// Local testing only: `VITE_USE_EMULATOR=true` points the app at the Firebase
-// emulators so tests never touch production data.
-if (import.meta.env.VITE_USE_EMULATOR === 'true') {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-}
 
 export default app;

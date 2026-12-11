@@ -1,3 +1,4 @@
+import { listText } from '../../../service/careLogic';
 import {deriveBotanicalSpecs, sunlightLabel,} from '../services/PlantDetailService';
 
 export default function BotanicalSpecsView({ masterPlant }) {
@@ -19,7 +20,7 @@ export default function BotanicalSpecsView({ masterPlant }) {
         { label: 'Sunlight',    value: sunlightLabel(masterPlant.sunlight ?? '') },
         { label: 'Water Every', value: masterPlant.wateringFrequency   ? `${masterPlant.wateringFrequency} days`   : '—' },
         { label: 'Fertilize',   value: masterPlant.fertilizerFrequency ? `${masterPlant.fertilizerFrequency} days` : '—' },
-        { label: 'Growth Days', value: masterPlant.growthDays          ? `${masterPlant.growthDays} days`          : '—' },
+        { label: 'Growth Days', value: masterPlant.growthDays          ? `${masterPlant.growthDays} day${masterPlant.growthDays === 1 ? '' : 's'}`          : '—' },
       ] : [],
     },
   ];
@@ -60,7 +61,7 @@ export default function BotanicalSpecsView({ masterPlant }) {
             ].map(({ label, value }) => (
               <div key={label} className="bg-[#fef2f2] border border-[#ef4444]/25 rounded-sm p-4">
                 <p className="text-[10px] font-bold text-[#ef4444] uppercase tracking-widest mb-2">{label}</p>
-                <p className="text-sm font-bold text-[#ef4444]">{value || '—'}</p>
+                <p className="text-sm font-bold text-[#ef4444]">{listText(value)}</p>
               </div>
             ))}
           </div>

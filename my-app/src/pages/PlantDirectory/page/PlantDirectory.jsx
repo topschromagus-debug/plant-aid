@@ -1,8 +1,7 @@
 import{ useState, useDeferredValue, useEffect, useCallback, useRef } from 'react';
-import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
-import { Topbar, FullPageLoader, MobileNav, Footer, ConfirmDialog } from '../../../components/index';
+import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
 import {loadDirectoryData, togglePlantInGarden,inferCategory,} from '../services/PlantService';
 import { MdSearch} from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
@@ -24,7 +23,6 @@ export default function PlantDirectory() {
   const [loadingData,   setLoadingData]   = useState(true);
   const [dataError,     setDataError]     = useState(null);
   const [currentPage,   setCurrentPage]   = useState(1);
-  const [pendingRemove, setPendingRemove] = useState(null); // plant awaiting removal confirmation
  
 
   // ── Filter state ─────────────────────────────────────────
@@ -71,23 +69,12 @@ export default function PlantDirectory() {
     })();
   }, [userId]);
 
-  // Live: keep the "added" badges in step with the garden. Ignored while a toggle is in
-  // flight so the optimistic state does not flicker.
-  const togglingRef = useRef(togglingIds);
-  useEffect(() => { togglingRef.current = togglingIds; });
-  useLiveUserPlants(userId, (live) => {
-    if (togglingRef.current.size > 0) return;
-    const next = new Set(live.map((p) => p.plantId));
-    setAddedIds((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
-  });
-
   // ── Toggle garden membership ──────────────────────────────
-  const toggleGarden = useCallback(async (plant) => {
+  const handleToggleGarden = useCallback(async (plant) => {
     if (!userId) {
       navigate('/auth/login');
       return;
     }
-    if (togglingIds.has(plant.id)) return; // ignore rapid repeat clicks
 
     // Optimistic update
     const wasAdded = addedIds.has(plant.id);
@@ -117,14 +104,7 @@ export default function PlantDirectory() {
         return next;
       });
     }
-  }, [userId, addedIds, togglingIds, navigate, showToast]);
-
-  // Adding is immediate; removing is destructive (it also deletes the plant's
-  // reminders, growth logs and journal), so it asks first.
-  const handleToggleGarden = useCallback((plant) => {
-    if (userId && addedIds.has(plant.id)) setPendingRemove(plant);
-    else toggleGarden(plant);
-  }, [userId, addedIds, toggleGarden]);
+  }, [userId, addedIds, navigate, showToast]);
 
   // ── Filtering logic ───────────────────────────────────────
   const filteredPlants = plants.filter((plant) => {
@@ -287,17 +267,14 @@ export default function PlantDirectory() {
         )}
       </main>
 
-<Footer />
-
-      {pendingRemove && (
-        <ConfirmDialog
-          title={`Remove ${pendingRemove.name}?`}
-          message="This removes the plant from My Garden together with its care reminders, growth logs and journal entries. Your scan history is kept."
-          confirmLabel="Remove plant"
-          onConfirm={() => { const plant = pendingRemove; setPendingRemove(null); toggleGarden(plant); }}
-          onCancel={() => setPendingRemove(null)}
-        />
-      )}
+      <footer className="bg-white flex flex-col items-center gap-2 w-full px-6 mt-auto py-6 border-t border-zinc-200/80">
+        <div className="flex gap-6">
+          <a className="text-zinc-400 hover:text-emerald-700 transition-colors text-xs" href="#">Sign up</a>
+          <a className="text-zinc-400 hover:text-emerald-700 transition-colors text-xs" href="#">Privacy Policy</a>
+          <a className="text-zinc-400 hover:text-emerald-700 transition-colors text-xs" href="#">Help Center</a>
+        </div>
+        <p className="text-xs text-zinc-400/60 mt-1">© {new Date().getFullYear()} PlantAid. Botanical Precision.</p>
+      </footer>
 
       {/* Floating garden count badge */}
 

@@ -1,3 +1,4 @@
+import { LeafConditionCard } from '../pages/DiagnosticScan/components/index';
 
 import {
   MdCheckCircle,
@@ -43,6 +44,9 @@ export default function QuickResult({ preview, topMatch, confidence, healthCfg, 
         </div>
       </div>
 
+      {result.condition && (
+        <LeafConditionCard condition={result.condition} plant={{ name: topMatch?.commonNames?.[0] || topMatch?.name }} compact onSeeDetails={() => document.getElementById('quick-scan-tips')?.scrollIntoView({ behavior: 'smooth' })} />
+      )}
       <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl border ${healthCfg.bg} ${healthCfg.border}`}>
         {result.isHealthy
           ? <MdCheckCircle className={`text-xl flex-shrink-0 ${healthCfg.text}`} />

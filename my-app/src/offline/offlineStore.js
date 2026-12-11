@@ -375,17 +375,6 @@ export async function deleteDocOnlineFirst(userId, col, id) {
   await queueDelete(userId, col, id);
 }
 
-// Remove docs from the local cache after they were deleted on the server by a
-// code path that bypasses deleteDocOnlineFirst (e.g. a cascading batch delete).
-export function dropFromCache(userId, col, ids) {
-  if (!userId || !ids?.length) return;
-  const state = load(userId);
-  const colCache = state.cache[col];
-  if (!colCache) return;
-  for (const id of ids) delete colCache[id];
-  save(userId, state);
-}
-
 // ─────────────────────────────────────────────────────────────
 // Sync queue flush — pushes queued mutations to Firestore
 // ─────────────────────────────────────────────────────────────

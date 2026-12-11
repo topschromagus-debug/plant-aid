@@ -5,10 +5,11 @@ import {
   completeReminder,
 } from '../services/DashboardServices.js';
 
- 'react-icons/md';
 import {CalendarCard,DailyCare,MyPlantsStrip,UpcomingTasks,WeatherInsight} from '../components/index'
 import { useGreeting } from '../../../utils/useGreeting';
-import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
+import { postponeWateringForRain, ensureCareSchedules } from '../../../service/careSchedule';
+import { isRainToday } from '../../../service/careLogic';
+import { updateAllGrowthStages } from '../../../service/growthAuto';
 import { Footer, MobileNav, Topbar, FullPageLoader } from '../../../components/index';
 
 
@@ -34,6 +35,10 @@ export default function DashboardToday() {
   });
   const [loadingData, setLoadingData] = useState(true);
   const [dataError,   setDataError]   = useState(null);
+  const [rainNotice,  setRainNotice]  = useState(null);
+  const [scheduleNotice, setScheduleNotice] = useState(null);
+  const [growthNotice,   setGrowthNotice]   = useState(null);
+  const rainCheckedRef = useRef(false);
 
   // ── Load Firestore data on mount ─────────────────────────
   useEffect(() => {
@@ -43,6 +48,20 @@ export default function DashboardToday() {
       setLoadingData(true);
       setDataError(null);
       try {
+        // The system fills in care tasks for any plant that has none yet.
+        const scheduled = await ensureCareSchedules(userId);
+        if (scheduled > 0) {
+          setScheduleNotice(`PlantAid created care tasks for ${scheduled} plant${scheduled === 1 ? '' : 's'} from their care guides.`);
+        }
+        // Growth stages move forward automatically (days in garden, care done).
+        const grown = await updateAllGrowthStages(userId);
+        if (grown.length > 0) {
+          setGrowthNotice(
+            grown.length === 1
+              ? `${grown[0].name} moved to ${grown[0].stage}.`
+              : `${grown.length} plants moved to a new growth stage.`,
+          );
+        }
         const data = await loadDashboardData(userId);
         setDashData(data);
       } catch (err) {
@@ -54,15 +73,40 @@ export default function DashboardToday() {
     })();
   }, [userId]);
 
-  // Live: a plant saved/removed anywhere updates "My Plants" without a refresh.
-  useLiveUserPlants(userId, (plants) => setDashData((prev) => ({ ...prev, userPlants: plants })));
+  // ── Rain-aware watering: when rain is expected today, the system
+  //    moves today's watering tasks to tomorrow. Runs on every weather
+  //    refresh (every 30 minutes and when the user comes back to the app),
+  //    so sudden rain that was not in the forecast is also caught.
+  //    Safe to repeat: each task is moved at most once per day. ──
+  const handleWeatherLoaded = useCallback(async (current, daily) => {
+    if (!userId || rainCheckedRef.current) return;   // a check is already running
+    if (!isRainToday(current, daily)) return;
+    rainCheckedRef.current = true;
+    try {
+      const moved = await postponeWateringForRain(userId);
+      const place = current?.cityName ? ` in ${current.cityName}` : '';
+      if (moved.length > 0) {
+        setRainNotice(
+          `Rain is expected today${place}, so ${moved.length} watering task${moved.length === 1 ? ' was' : 's were'} moved to tomorrow.`,
+        );
+        const data = await loadDashboardData(userId);
+        setDashData(data);
+      } else {
+        setRainNotice((prev) => prev ?? `Rain is expected today${place}. No manual watering needed today.`);
+      }
+    } catch (err) {
+      console.warn('Rain adjustment failed:', err);
+    } finally {
+      rainCheckedRef.current = false;
+    }
+  }, [userId]);
 
   // ── Complete a reminder (optimistic update) ──────────────
   const handleCompleteReminder = useCallback(async (reminderId) => {
     setDashData((prev) => ({
       ...prev,
       todayReminders: prev.todayReminders.map((r) =>
-        r.id === reminderId ? { ...r, status: 'COMPLETED' } : r,
+        r.id === reminderId ? { ...r, status: 'COMPLETED', completed: true } : r,
       ),
     }));
 
@@ -73,7 +117,7 @@ export default function DashboardToday() {
       setDashData((prev) => ({
         ...prev,
         todayReminders: prev.todayReminders.map((r) =>
-          r.id === reminderId ? { ...r, status: 'PENDING' } : r,
+          r.id === reminderId ? { ...r, status: 'PENDING', completed: false } : r,
         ),
       }));
     }
@@ -113,9 +157,32 @@ export default function DashboardToday() {
           </div>
         )}
 
+        {/* Auto-schedule notice */}
+        {scheduleNotice && (
+          <div className="mb-6 bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm rounded-2xl px-4 py-3 flex items-center gap-2">
+            <span className="text-base">🌱</span>
+            {scheduleNotice}
+          </div>
+        )}
+
+        {growthNotice && (
+          <div className="mb-6 bg-lime-50 border border-lime-100 text-lime-800 text-sm rounded-2xl px-4 py-3 flex items-center gap-2">
+            <span className="text-base">🌿</span>
+            Growth update: {growthNotice}
+          </div>
+        )}
+
+        {/* Rain notice */}
+        {rainNotice && (
+          <div className="mb-6 bg-sky-50 border border-sky-100 text-sky-800 text-sm rounded-2xl px-4 py-3 flex items-center gap-2">
+            <span className="text-base">🌧️</span>
+            {rainNotice}
+          </div>
+        )}
+
         {/* Bento Grid */}
         <div className="grid grid-cols-12 gap-6">
-          <WeatherInsight />
+          <WeatherInsight onWeatherLoaded={handleWeatherLoaded} />
 
           {dashData.userPlants.length > 0 && (
             <MyPlantsStrip userPlants={dashData.userPlants} />

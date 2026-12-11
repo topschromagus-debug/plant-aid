@@ -127,13 +127,6 @@ function getOverdueLabel(ts) {
  * @param {{ userId: string, toEmail: string, toName?: string }} user
  * @returns {Promise<Array>} overdue reminders
  */
-// Reminders we already tried to email during this page session. A failed send is
-// NOT persisted as "notified" (so it can be retried on a later visit), but it must
-// not be retried on every snapshot / re-render either — that hammered EmailJS with
-// hundreds of requests per minute once its quota was exhausted.
-const attemptedThisSession = new Set();
-let emailBlockedUntil = 0;
-
 export async function checkAndNotifyOverdueReminders(reminders, { userId, toEmail, toName }) {
   if (!userId || !toEmail) return [];
 
@@ -141,13 +134,9 @@ export async function checkAndNotifyOverdueReminders(reminders, { userId, toEmai
   if (overdue.length === 0) return [];
 
   const notified = getNotifiedSet(userId);
-  const newlyOverdue = overdue.filter(
-    (r) => !notified.has(r.id) && !attemptedThisSession.has(`${userId}:${r.id}`),
-  );
-  if (Date.now() < emailBlockedUntil) return overdue;
+  const newlyOverdue = overdue.filter((r) => !notified.has(r.id));
 
   for (const reminder of newlyOverdue) {
-    attemptedThisSession.add(`${userId}:${reminder.id}`);
     try {
       let plantName = reminder.customPlantName || null;
       if (!plantName && reminder.userPlantId) {
@@ -176,11 +165,6 @@ export async function checkAndNotifyOverdueReminders(reminders, { userId, toEmai
       notified.add(reminder.id);
     } catch (err) {
       console.error('Failed to send overdue email for reminder', reminder.id, err);
-      // Quota exhausted (426) or rate limited (429): stop and back off for 10 minutes.
-      if (err?.status === 426 || err?.status === 429) {
-        emailBlockedUntil = Date.now() + 10 * 60 * 1000;
-        break;
-      }
     }
   }
 

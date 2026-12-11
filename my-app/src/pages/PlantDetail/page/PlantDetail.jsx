@@ -4,21 +4,18 @@ import {
   MdArrowBack,
   MdEdit,
   MdErrorOutline,
-  MdDeleteOutline,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import { GiNotebook } from 'react-icons/gi';
 import { useAuth } from '../../Auth/Service/AuthContext';
-import { FullPageLoader, ConfirmDialog, Footer } from '../../../components/index';
-import { removeUserPlant } from '../../GardenDashboard/services/GardenService';
+import { FullPageLoader } from '../../../components/index';
 import {
   loadPlantDetailsData,
   daysSincePlanted,
   updateUserPlant,
-  resolveUserPlant,
 } from '../services/PlantDetailService';
+import { findUserPlant } from '../../PlantDirectory/services/PlantService';
 import {
-  BotanicalSpecsView,
   CareRemindersView,
   JournalLogsView,
   ProgressView,
@@ -27,8 +24,8 @@ import {
 } from '../components/index';
 
 import {TABS} from '../constant/detail'
-import { VideoRecommendations } from '../../../components/video';
-import { PLANT_VIDEO_TOPICS } from '../../../constant/videoTopics';
+import PlantProblemPanel from '../../TipSlider/components/PlantProblemPanel';
+import { applyAutoStage } from '../../../service/growthAuto';
 
 // ── Design tokens (shared app theme) ──
 // surface #fbf8ff · card #FFFFFF · border #c8c5ca
@@ -49,14 +46,11 @@ export default function PlantDetails() {
   const [error,       setError]       = useState(null);
   const [uploading,   setUploading]   = useState(false);
   const [imgError,    setImgError]    = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [removing,      setRemoving]      = useState(false);
-  const [removeError,   setRemoveError]   = useState(null);
 
   const loadData = useCallback(async () => {
     if (!userId || !plantId) return;
     try {
-      const userPlantDoc = await resolveUserPlant(userId, plantId);
+      const userPlantDoc = await findUserPlant(userId, plantId);
       if (!userPlantDoc) {
         setData(null);
         setUserPlantId(null);
@@ -65,7 +59,16 @@ export default function PlantDetails() {
       }
       const resolvedId = userPlantDoc.id;
       setUserPlantId(resolvedId);
-      const result = await loadPlantDetailsData(resolvedId, userId);
+      let result = await loadPlantDetailsData(resolvedId, userId);
+      // Growth stage moves forward automatically from what happened
+      // (days in garden, completed care tasks, journal entries).
+      const stageChange = await applyAutoStage({
+        userPlant: result.userPlant,
+        plant:     result.masterPlant,
+        journals:  result.journals,
+        reminders: result.reminderHistory,
+      });
+      if (stageChange) result = { ...result, userPlant: { ...result.userPlant, currentStage: stageChange.stage } };
       setData(result);
       setError(null);
       setImgError(false);
@@ -106,20 +109,6 @@ export default function PlantDetails() {
     }
   };
 
-  const handleRemove = async () => {
-    if (!userPlantId || removing) return;
-    setRemoving(true);
-    setRemoveError(null);
-    try {
-      await removeUserPlant(userId, userPlantId);
-      navigate('/collection', { replace: true });
-    } catch (err) {
-      console.error('Remove plant error:', err);
-      setRemoveError('Could not remove this plant. Please check your connection and try again.');
-      setRemoving(false);
-    }
-  };
-
   if (loading) return <FullPageLoader message="Loading plant details, please wait" />;
 
   // ── Not in garden state ──────────────────────────────────
@@ -145,7 +134,7 @@ export default function PlantDetails() {
     );
   }
 
-  const { userPlant, masterPlant, reminders, journals } = data;
+  const { userPlant, masterPlant, reminders, journals, reminderHistory } = data;
   const displayName    = userPlant.nickname || masterPlant?.name || 'My Plant';
   const scientificName = masterPlant?.scientificName || '';
   const days           = daysSincePlanted(userPlant.plantedDate);
@@ -190,13 +179,6 @@ const hasValidImg = displayImg && !imgError;
             >
               <GiNotebook className="text-sm" />
               Log Growth
-            </button>
-            <button
-              onClick={() => { setRemoveError(null); setConfirmRemove(true); }}
-              className="flex items-center gap-2 border border-[#ef4444]/40 text-[#ef4444] px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-widest hover:bg-[#fef2f2] transition-colors"
-            >
-              <MdDeleteOutline className="text-sm" />
-              Remove
             </button>
           </div>
         </div>
@@ -265,13 +247,6 @@ const hasValidImg = displayImg && !imgError;
               <GiNotebook className="text-sm" />
               Log Growth
             </button>
-            <button
-              onClick={() => { setRemoveError(null); setConfirmRemove(true); }}
-              aria-label="Remove plant from garden"
-              className="flex items-center justify-center border border-[#ef4444]/40 text-[#ef4444] px-3 py-2.5 rounded-sm hover:bg-[#fef2f2] transition-colors"
-            >
-              <MdDeleteOutline className="text-base" />
-            </button>
           </div>
         </header>
 
@@ -295,44 +270,39 @@ const hasValidImg = displayImg && !imgError;
         {/* ── Tab content ── */}
         <div className="min-h-[320px] md:min-h-[500px]">
           {activeTab === 'progress' && (
-            <ProgressView masterPlant={masterPlant} userPlant={userPlant} journals={journals} />
+            <ProgressView masterPlant={masterPlant} userPlant={userPlant} journals={journals} reminders={reminderHistory ?? reminders} />
           )}
           {activeTab === 'care' && (
-            <CareRemindersView reminders={reminders} userId={userId} userPlantId={userPlantId} onRefresh={loadData} />
+            <CareRemindersView reminders={reminders} userId={userId} userPlantId={userPlantId} onRefresh={loadData} masterPlant={masterPlant} plantName={displayName} />
           )}
           {activeTab === 'journal' && (
             <JournalLogsView journals={journals} userId={userId} userPlantId={userPlantId} onRefresh={loadData} />
           )}
-          {activeTab === 'specs' && (
-            <BotanicalSpecsView masterPlant={masterPlant} />
-          )}
-          {activeTab === 'videos' && (
-            <VideoRecommendations
-              title="Plant Care Tutorials"
-              subtitle={`Learn more about caring for ${masterPlant?.name || displayName}`}
-              type="plant"
-              topic="care"
-              plant={masterPlant?.name || displayName}
-              scientificName={scientificName}
-              topicOptions={PLANT_VIDEO_TOPICS}
+          {activeTab === 'tips' && (
+            <PlantProblemPanel
+              plant={{ ...(masterPlant ?? {}), name: masterPlant?.name || displayName }}
+              userId={userId}
+              userPlantId={userPlantId}
             />
           )}
         </div>
       </main>
 
-      <Footer />
-
-      {confirmRemove && (
-        <ConfirmDialog
-          title={`Remove ${displayName}?`}
-          message="This removes the plant from My Garden together with its care reminders, growth logs and journal entries. Your scan history is kept. This cannot be undone."
-          confirmLabel="Remove plant"
-          busy={removing}
-          error={removeError}
-          onConfirm={handleRemove}
-          onCancel={() => setConfirmRemove(false)}
-        />
-      )}
+      {/* ── Footer ── */}
+      <footer className="bg-white border-t border-[#c8c5ca] flex flex-col items-center gap-2 w-full px-6 py-6 mt-12">
+        <div className="flex items-center gap-1.5 mb-1">
+          <IoLeaf className="text-[#1b6b51] text-lg" />
+          <span className="text-sm font-semibold text-[#1a1b22]">PlantAid</span>
+        </div>
+        <div className="flex gap-6">
+          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Sign up</a>
+          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Privacy Policy</a>
+          <a className="text-[#47464a] hover:text-[#1b6b51] transition-colors text-xs" href="#">Help Center</a>
+        </div>
+        <p className="text-[11px] text-[#47464a]/60 mt-1">
+          © {new Date().getFullYear()} PLANTAID · BOTANICAL PRECISION
+        </p>
+      </footer>
     </div>
   );
 }

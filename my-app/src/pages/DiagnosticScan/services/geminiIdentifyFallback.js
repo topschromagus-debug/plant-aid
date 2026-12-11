@@ -19,6 +19,7 @@
 
 import { fileToPlantIdBase64 } from '../utils/fileToPlantIdBase64';
 import { callGeminiApi } from './PlantAnalysis';
+import { CONDITION_CODES, normalizeConditionCheck } from '../../../service/plantProblems';
 
 const IDENTIFICATION_PROMPT = `
 You are a plant identification and plant-health expert for plants found in the Philippines.
@@ -52,6 +53,16 @@ Return STRICT JSON only. No markdown, no code fences, no text outside the JSON.
     "confidence": 0.82,
     "summary": "Leaves are evenly green with no visible spots or damage.",
     "issues": []
+  },
+  "condition": {
+    "overall": "healthy",
+    "leafColor": "normal",
+    "leafDamage": "none",
+    "wilting": "none",
+    "stem": "normal",
+    "pests": [],
+    "observations": [],
+    "summary": "The leaves look green and healthy."
   }
 }
 
@@ -69,6 +80,15 @@ Field rules:
     - "summary": one short sentence describing the visible health.
     - "issues": array of visible problems (empty when healthy). Each issue:
         { "name": "e.g. Leaf spot", "probability": 0 to 1, "description": "short visible evidence" }
+- "condition": what you SEE on the leaves and stem (null when unidentified):
+    - "overall": healthy | mild | serious | dying (dying = most leaves dead, dry, black or collapsed, or the stem is rotting)
+    - "leafColor": one of ${CONDITION_CODES.leafColor.join(' | ')} (yellow-lower = only old/lower leaves yellow; yellow-all = many leaves yellow incl. new ones)
+    - "leafDamage": one of ${CONDITION_CODES.leafDamage.join(' | ')} (dry-crispy = dry, brittle, papery leaves)
+    - "wilting": none | wilting
+    - "stem": one of ${CONDITION_CODES.stem.join(' | ')}
+    - "pests": zero or more of ${CONDITION_CODES.pests.join(', ')}
+    - "observations": up to 4 short simple phrases, e.g. "lower leaves are yellow"
+    - "summary": one short sentence in very simple English for a beginner
 - If identification confidence would be below 0.5, instead return:
   {
     "identified": false,
@@ -236,12 +256,17 @@ function normalizeGeminiIdentification(parsed) {
 
     diseases: health.diseases,
 
+    // Leaf & plant condition from the same call (no extra Gemini request)
+    ...(usable && parsed.condition && typeof parsed.condition === 'object'
+      ? { condition: normalizeConditionCheck(parsed.condition) }
+      : {}),
+
     source: 'gemini',
     rawResponse: parsed,
   };
 }
 
-async function buildImageParts(files) {
+export async function buildImageParts(files) {
   const fileArray = Array.isArray(files) ? files : [files];
 
   if (!fileArray.length || !fileArray[0]) {

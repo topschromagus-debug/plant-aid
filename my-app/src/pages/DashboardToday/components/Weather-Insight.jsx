@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 import {
   fetchWeather,
@@ -8,6 +8,8 @@ import {
 } from '../services/DashboardServices.js';
 import { getSeason } from '../utils/season';
 import { weatherIcon } from '../../Setting/utils/weather';
+import { dayCareAdvice } from '../../../service/careLogic';
+import { mergeTodayWithCurrent, WEATHER_REFRESH_MS } from '../../../service/weatherLogic';
 
 import { MdLocationOn, MdRefresh, MdSunny } from 'react-icons/md';
 import {
@@ -56,13 +58,18 @@ function iconTone(code) {
 // Small presentational pieces (local to this card)
 // ─────────────────────────────────────────────────────────────
 
-function ForecastTile({ day, Icon, code, max, min, active, loading }) {
+function ForecastTile({ day, Icon, code, max, min, active, loading, onClick, disabled }) {
   return (
-    <div
-      className={`flex min-w-0 flex-col items-center rounded-2xl border px-1 py-2.5 sm:px-2 sm:py-3 transition-colors ${
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      title={disabled ? undefined : `See ${day} weather`}
+      className={`flex min-w-0 flex-col items-center rounded-2xl border px-1 py-2.5 sm:px-2 sm:py-3 transition-colors cursor-pointer disabled:cursor-default focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
         active
           ? 'border-transparent bg-zinc-900 text-white shadow-md shadow-zinc-900/20 dark:bg-white dark:text-zinc-900'
-          : 'border-zinc-100 bg-zinc-50 dark:border-zinc-700/60 dark:bg-zinc-800/50'
+          : 'border-zinc-100 bg-zinc-50 hover:border-emerald-300 hover:bg-emerald-50/50 dark:border-zinc-700/60 dark:bg-zinc-800/50'
       } ${loading ? 'animate-pulse' : ''}`}
     >
       <span
@@ -93,7 +100,7 @@ function ForecastTile({ day, Icon, code, max, min, active, loading }) {
       }`}>
         {min != null ? `${min}°` : ''}
       </span>
-    </div>
+    </button>
   );
 }
 
@@ -116,15 +123,74 @@ function MetricTile({ Icon, label, value, caption, loading }) {
   );
 }
 
+
+function DayDetail({ day, isToday }) {
+  if (!day || day.max == null) return null;
+  const Icon = weatherIcon(day.icon);
+  return (
+    <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 sm:p-4 dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+            {isToday ? 'Today' : 'Forecast for'}
+          </p>
+          <p className="text-sm font-bold text-zinc-900 dark:text-white">{day.fullDate ?? day.day}</p>
+          <p className="text-xs capitalize text-zinc-500">{day.description}</p>
+        </div>
+        {Icon && <Icon className={`flex-shrink-0 text-4xl ${iconTone(day.icon)}`} />}
+      </div>
+
+      <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+        {[
+          { label: 'High / Low', value: `${day.max}° / ${day.min}°` },
+          { label: 'Rain chance', value: day.pop != null ? `${day.pop}%` : '—' },
+          { label: 'Humidity', value: day.humidity != null ? `${day.humidity}%` : '—' },
+          { label: 'Wind', value: day.wind != null ? `${day.wind} m/s` : '—' },
+        ].map(({ label, value }) => (
+          <div key={label} className="rounded-xl bg-zinc-50 px-1 py-2 dark:bg-zinc-800/60">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">{label}</p>
+            <p className="text-xs font-bold text-zinc-900 sm:text-sm dark:text-white">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      {day.hourly?.length > 0 && (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {day.hourly.map((h) => {
+            const HIcon = weatherIcon(h.icon);
+            return (
+              <div key={h.time} className="flex min-w-[52px] flex-col items-center rounded-xl border border-zinc-100 px-2 py-1.5 dark:border-zinc-700/60">
+                <span className="text-[9px] font-semibold text-zinc-400">{h.time}</span>
+                {HIcon && <HIcon className={`my-0.5 text-lg ${iconTone(h.icon)}`} />}
+                <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-100">{h.temp}°</span>
+                {h.pop > 0 && <span className="text-[9px] text-sky-500">{h.pop}%</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="mt-3 rounded-xl bg-emerald-50/70 px-3 py-2 text-xs leading-relaxed text-emerald-900 dark:bg-emerald-900/10 dark:text-emerald-100/90">
+        <strong className="font-bold text-emerald-800 dark:text-emerald-300">Plant care:</strong>{' '}
+        {dayCareAdvice(day)}
+      </p>
+    </div>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────
 // Main – dashboard weather card
 // ─────────────────────────────────────────────────────────────
 
-export default function WeatherInsight() {
+export default function WeatherInsight({ onWeatherLoaded } = {}) {
   const [weather,  setWeather]  = useState(null);
   const [forecast, setForecast] = useState(null);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState(null);
+  const [selectedIdx, setSelectedIdx] = useState(0); // clicked forecast day
+  const [updatedAt, setUpdatedAt] = useState(null);   // time of the last successful refresh
+  const onLoadedRef = useRef(onWeatherLoaded);
+  useEffect(() => { onLoadedRef.current = onWeatherLoaded; }, [onWeatherLoaded]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -140,8 +206,13 @@ export default function WeatherInsight() {
           return null;
         }),
       ]);
+      // Today's high/low must agree with the live temperature.
+      const merged = mergeTodayWithCurrent(daily, current);
       setWeather(current);
-      setForecast(daily);
+      setForecast(merged);
+      setSelectedIdx(0);
+      setUpdatedAt(new Date());
+      onLoadedRef.current?.(current, merged);
     } catch (err) {
       console.error('Weather load error:', err);
       setError('Could not load weather data. Please try again.');
@@ -151,6 +222,15 @@ export default function WeatherInsight() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Keep the card current: refresh every 30 minutes while the page is open,
+  // and again whenever the user comes back to the tab (e.g. the next day).
+  useEffect(() => {
+    const id = setInterval(load, WEATHER_REFRESH_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
+  }, [load]);
 
   const season   = getSeason(weather);
   const today    = forecast?.[0] ?? null;
@@ -202,6 +282,14 @@ export default function WeatherInsight() {
                   : 'Location unavailable'}
             </span>
           </div>
+
+          {/* Shows that the weather refreshes by itself (every 30 minutes
+              and when the user comes back to the app). */}
+          {updatedAt && (
+            <p className="mt-0.5 text-xs text-zinc-400" title="The weather refreshes every 30 minutes and whenever you come back to the app.">
+              Updated {updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · refreshes every 30 min
+            </p>
+          )}
         </div>
 
         <button
@@ -303,12 +391,21 @@ export default function WeatherInsight() {
                     code={day.icon}
                     max={day.max}
                     min={day.min}
-                    active={i === 0}
+                    active={i === selectedIdx}
                     loading={loading}
+                    disabled={loading || !forecast?.length}
+                    onClick={() => setSelectedIdx(i)}
                   />
                 ))}
               </div>
+              {!loading && forecast?.length > 0 && (
+                <p className="mt-1.5 text-[10px] text-zinc-400">Tap a day to see its weather and plant care advice.</p>
+              )}
             </div>
+
+            {!loading && forecast?.[selectedIdx] && (
+              <DayDetail day={forecast[selectedIdx]} isToday={selectedIdx === 0} />
+            )}
 
             {loading ? (
               <div className="h-20 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-800" />

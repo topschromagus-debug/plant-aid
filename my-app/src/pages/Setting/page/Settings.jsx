@@ -1,3 +1,4 @@
+import { mergeTodayWithCurrent } from '../../../service/weatherLogic';
 // ============================================================
 // PlantAidSettingsView.jsx
 // Settings and Weather Suite — connected to Firestore.
@@ -11,8 +12,6 @@ import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
 import {
   loadSettingsData,
   DEFAULT_SETTINGS,
-  resolveAutoSave,
-  setAutoSavePreference,
 } from '../services/Setting';
 
 import {
@@ -49,11 +48,6 @@ export default function PlantAidSettingsView() {
 
   const [activeModal, setActiveModal] = useState(null);
 
-  // Auto-Save Scanned Plants: null = still loading (never guessed), then true/false.
-  const [autoSave,        setAutoSave]        = useState(null);
-  const [autoSaveSaving,  setAutoSaveSaving]  = useState(false);
-  const [autoSaveError,   setAutoSaveError]   = useState(null);
-
   // Weather bundle loader — reused for initial load and whenever
   // the user pins a new location in LocationSetting.
   const loadWeather = useCallback(async () => {
@@ -69,7 +63,7 @@ export default function PlantAidSettingsView() {
         }),
       ]);
       setWeather(w);
-      setForecast(f);
+      setForecast(mergeTodayWithCurrent(f, w)); // today's high/low agree with the live temperature
     } catch (err) {
       console.warn('Weather fetch failed (non-fatal):', err);
     } finally {
@@ -91,7 +85,6 @@ export default function PlantAidSettingsView() {
         const { profile: p } = await loadSettingsData(uid);
         setProfile(p);
         if (p?.settings) setSettings({ ...DEFAULT_SETTINGS, ...p.settings });
-        setAutoSave(resolveAutoSave(p?.settings?.autoSaveScans));
       } catch (err) {
         console.error('Settings load error:', err);
         setError('Could not load your settings. Please check your connection.');
@@ -109,24 +102,6 @@ export default function PlantAidSettingsView() {
   const handleProfileSaved  = useCallback((updates) => {
     setProfile((prev) => prev ? { ...prev, ...updates } : updates);
   }, []);
-
-  // Optimistic toggle; if the write fails the last CONFIRMED value is restored.
-  const handleToggleAutoSave = useCallback(async (next) => {
-    if (!uid || autoSaveSaving) return;
-    const previous = autoSave;
-    setAutoSave(next);
-    setAutoSaveSaving(true);
-    setAutoSaveError(null);
-    try {
-      await setAutoSavePreference(uid, next);
-    } catch (err) {
-      console.error('Auto-save preference error:', err);
-      setAutoSave(previous);
-      setAutoSaveError('Could not save this setting. Please check your connection and try again.');
-    } finally {
-      setAutoSaveSaving(false);
-    }
-  }, [uid, autoSave, autoSaveSaving]);
 
   const handleSettingsSaved = useCallback((newSettings) => {
     setSettings(newSettings);
@@ -167,14 +142,7 @@ export default function PlantAidSettingsView() {
 
             {/* Right — Settings */}
             <section className="lg:col-span-5">
-              <SettingsMenu
-                onOpen={openModal}
-                profileName={profile?.name}
-                autoSave={autoSave}
-                autoSaveSaving={autoSaveSaving}
-                autoSaveError={autoSaveError}
-                onToggleAutoSave={handleToggleAutoSave}
-              />
+              <SettingsMenu onOpen={openModal} profileName={profile?.name} />
             </section>
 
           </div>

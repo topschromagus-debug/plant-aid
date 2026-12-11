@@ -36,12 +36,6 @@ export function AuthProvider({ children }) {
       name:     firebaseUser.displayName ?? extraFields.name ?? '',
       photoURL: firebaseUser.photoURL ?? '',
     };
-    // OAuth sign-ins call this on EVERY login. Never overwrite an existing profile
-    // (settings, location, preferences live on this doc); only create it once.
-    const existing = await getDoc(ref);
-    if (existing.exists()) {
-      return { uid: firebaseUser.uid, ...existing.data() };
-    }
     await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
     return { uid: firebaseUser.uid, ...payload };
   }

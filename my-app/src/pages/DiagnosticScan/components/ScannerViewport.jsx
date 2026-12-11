@@ -6,16 +6,15 @@ import {
   MdCheckCircle,
 } from 'react-icons/md';
 import { ORGANS } from '../utils/diagnosticUtils';
-import {PhotoModeModal, WebcamCapture} from '../../../components/index';
-import { acceptImageFiles, thumbUrl } from '../utils/imageUtils';
+import {PhotoModeModal} from '../../../components/index'; // TODO: adjust path to wherever you place this shared file
 
 const MAX_BATCH = 9;
-
 const MIN_BATCH = 3;
 
-export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSelected, scanning, preview, statusLabel }) {
+export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSelected, scanning, preview }) {
   const [isDragging, setIsDragging] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [stream, setStream] = useState(null);
 
   // ── NEW: photo-mode modal + multi-capture batch state ────
   const [modeModalOpen, setModeModalOpen] = useState(false);
@@ -26,12 +25,12 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
   const fileRef       = useRef(null); // single gallery pick
   const multiFileRef   = useRef(null); // multi gallery pick
   const cameraInputRef = useRef(null); // native single-shot camera
+  const videoRef       = useRef(null);
+  const canvasRef      = useRef(null);
 
-  // Files go straight to the shared scan flow, which validates them and shows a
-  // visible error. (The old `type.startsWith('image/')` check silently dropped
-  // photos whose browser-reported type was empty.)
   const handleFile = (file) => {
-    if (file) onFileSelected(file);
+    if (!file || !file.type.startsWith('image/')) return;
+    onFileSelected(file);
   };
 
   // ── NEW: open the mode picker before either action ──────
@@ -71,9 +70,8 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
 
   // Fired by the hidden cameraInputRef input — routes to batch or single
   const handleCameraInputChange = (file) => {
-    if (!file) return;
+    if (!file || !file.type.startsWith('image/')) return;
     if (multiActive) {
-      if (acceptImageFiles(file).files.length === 0) return onFileSelected(file); // surfaces the error
       setBatch((prev) => (prev.length < MAX_BATCH ? [...prev, file] : prev));
     } else {
       handleFile(file);
@@ -82,24 +80,58 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
 
   // ── Multi gallery pick (native picker allows multi-select) ──
   const handleMultiGalleryChange = (fileList) => {
-    const picked = Array.from(fileList || []);
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
     setMultiActive(false);
-    if (picked.length === 0) return;
-    const { files } = acceptImageFiles(picked);
-    onFileSelected(files.length ? files.slice(0, MAX_BATCH) : picked); // none valid → shared flow shows the error
+    if (files.length === 0) return;
+    onFileSelected(files.slice(0, MAX_BATCH));
   };
 
-  // ── In-browser webcam (desktop). Stream lifecycle lives in <WebcamCapture>. ──
-  const openWebcam = () => setCameraOpen(true);
-  const closeWebcam = () => setCameraOpen(false);
-
-  const handleWebcamCapture = (file) => {
-    if (multiActive) {
-      setBatch((prev) => (prev.length < MAX_BATCH ? [...prev, file] : prev)); // stay open
-    } else {
-      closeWebcam();
-      onFileSelected(file);
+  // ── In-browser webcam (desktop fallback) ────────────────
+  const openWebcam = async () => {
+    try {
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      setStream(mediaStream);
+      setCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = mediaStream;
+          videoRef.current.play();
+        }
+      }, 100);
+    } catch (err) {
+      console.error('Camera error:', err);
+      // fallback to file input
+      cameraInputRef.current?.click();
     }
+  };
+
+  const closeWebcam = () => {
+    stream?.getTracks().forEach(t => t.stop());
+    setStream(null);
+    setCameraOpen(false);
+  };
+
+  const captureFromWebcam = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
+
+      if (multiActive) {
+        // keep webcam open, just add to the batch
+        setBatch((prev) => (prev.length < MAX_BATCH ? [...prev, file] : prev));
+      } else {
+        closeWebcam();
+        onFileSelected(file);
+      }
+    }, 'image/jpeg', 0.92);
   };
 
   // ── NEW: finish/cancel a multi-capture batch ────────────
@@ -129,20 +161,47 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
         onClose={() => { setModeModalOpen(false); setPendingAction(null); }}
       />
 
-      {/* ── Webcam (desktop) ─────────────────────────────── */}
+      {/* ── Webcam Modal (desktop) ─────────────────────── */}
       {cameraOpen && (
-        <WebcamCapture
-          keepOpen={multiActive}
-          captureDisabled={multiActive && batch.length >= MAX_BATCH}
-          onCapture={handleWebcamCapture}
-          onClose={multiActive ? cancelMultiCapture : closeWebcam}
-          onFallback={() => { closeWebcam(); cameraInputRef.current?.click(); }}
-          topLeft={multiActive && (
-            <div className="bg-[#1b6b51] text-white text-xs font-bold px-3 py-1.5 rounded-full">
-              {batch.length}/{MAX_BATCH} photos
-            </div>
-          )}
-          footer={multiActive && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-4">
+          <div className="relative w-full max-w-lg rounded-[24px] overflow-hidden border-4 border-[#1b6b51] shadow-2xl bg-black">
+            <video
+              ref={videoRef}
+              className="w-full h-auto"
+              autoPlay
+              playsInline
+              muted
+            />
+            <canvas ref={canvasRef} className="hidden" />
+
+            {/* Close */}
+            <button
+              onClick={multiActive ? cancelMultiCapture : closeWebcam}
+              className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black transition"
+            >
+              <MdClose className="text-xl" />
+            </button>
+
+            {/* NEW: batch counter while collecting multiple shots */}
+            {multiActive && (
+              <div className="absolute top-3 left-3 bg-[#1b6b51] text-white text-xs font-bold px-3 py-1.5 rounded-full">
+                {batch.length}/{MAX_BATCH} photos
+              </div>
+            )}
+          </div>
+
+          {/* Capture button */}
+          <button
+            onClick={captureFromWebcam}
+            disabled={multiActive && batch.length >= MAX_BATCH}
+            className="w-[72px] h-[72px] rounded-full bg-white border-4 border-[#1b6b51] flex items-center justify-center shadow-xl active:scale-90 transition-all disabled:opacity-40"
+          >
+            <MdPhotoCamera className="text-[32px] text-[#1b6b51]" />
+          </button>
+
+          {!multiActive ? (
+            <p className="text-white/60 text-xs">Tap the button to capture</p>
+          ) : (
             <div className="flex items-center gap-3">
               <button
                 onClick={cancelMultiCapture}
@@ -160,7 +219,7 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
               </button>
             </div>
           )}
-        />
+        </div>
       )}
 
       {/* ── NEW: mobile multi-capture batch panel (native camera loop) ── */}
@@ -201,7 +260,7 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
               {batch.map((f, i) => (
                 <div key={i} className="relative flex-shrink-0">
                   <img
-                    src={thumbUrl(f)}
+                    src={URL.createObjectURL(f)}
                     alt={`Capture ${i + 1}`}
                     className="w-14 h-14 rounded-xl object-cover border border-[#c8c5ca]/50"
                   />
@@ -244,7 +303,7 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
       <div
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setIsDragging(false); const dropped = Array.from(e.dataTransfer.files || []); if (dropped.length) onFileSelected(dropped.length > 1 ? dropped.slice(0, MAX_BATCH) : dropped[0]); }}
+        onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFile(e.dataTransfer.files?.[0]); }}
         onClick={() => !scanning && openModeModal('upload')}
         className={`w-full max-w-3xl bg-zinc-950 rounded-[28px] overflow-hidden relative shadow-2xl border-4 cursor-pointer transition-all duration-300 ${
           isDragging ? 'border-[#1b6b51] scale-[1.01]'
@@ -267,8 +326,8 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
         {scanning && (
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center gap-4 z-20">
             <div className="w-16 h-16 rounded-full border-4 border-[#1b6b51]/30 border-t-[#1b6b51] animate-spin" />
-            <p role="status" className="text-white text-sm font-semibold">{statusLabel || 'Analysing specimen…'}</p>
-            <p className="text-white/50 text-xs">Please keep this screen open</p>
+            <p className="text-white text-sm font-semibold">Analysing specimen…</p>
+            <p className="text-white/50 text-xs">Plant.id AI + Gemini are working</p>
           </div>
         )}
 
@@ -313,14 +372,16 @@ export default function ScannerViewport({ activeOrgan, setActiveOrgan, onFileSel
       <input
         ref={fileRef}
         type="file"
-                className="hidden"
+        accept="image/*"
+        className="hidden"
         onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
       />
       {/* NEW: multi-select gallery input */}
       <input
         ref={multiFileRef}
         type="file"
-                multiple
+        accept="image/*"
+        multiple
         className="hidden"
         onChange={(e) => { handleMultiGalleryChange(e.target.files); e.target.value = ''; }}
       />

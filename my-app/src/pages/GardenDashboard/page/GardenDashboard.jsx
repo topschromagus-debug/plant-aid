@@ -9,8 +9,7 @@ import {
   loadGardenDashboard,
   completeReminder,
   uncompleteReminder,
-  subscribeUserPlants,
-  computeGardenStats,
+  
 } from '../services/GardenService.js';
 
 import { PlantListModal } from '../components/FeaturePlantCard.jsx';
@@ -24,7 +23,7 @@ export default function GardenDashboard() {
   const navigate    = useNavigate();
   const userId      = currentUser?.uid;
   const displayName = userProfile?.name || currentUser?.displayName || 'Botanist';
-  const firstName   = displayName.trim().split(/\s+/)[0];
+  const firstName   = displayName.split(' ')[1] || displayName.split(' ')[0];
 
   const [gardenData, setGardenData] = useState({
     userPlants: [], featuredPlant: null, todayReminders: [],
@@ -56,26 +55,6 @@ export default function GardenDashboard() {
   }, [userId]);
 
   useEffect(() => { loadData(); }, [loadData]);
-
-  // Live updates: a plant saved from the scanner (this device or another) shows up here
-  // immediately, and removals/edits are reflected without refreshing the page.
-  useEffect(() => {
-    if (!userId) return undefined;
-    return subscribeUserPlants(
-      userId,
-      (plants) => {
-        setGardenData((prev) => ({
-          ...prev,
-          userPlants: plants,
-          featuredPlant: plants[0] ?? null,
-          stats: computeGardenStats(plants),
-        }));
-        // keep the selected plant fresh, or clear it if it was removed
-        setSelectedPlant((sel) => (sel ? plants.find((p) => p.id === sel.id) ?? null : sel));
-      },
-      (err) => console.warn('Live garden updates unavailable:', err?.message),
-    );
-  }, [userId]);
 
   const handleToggleReminder = useCallback(async (reminder) => {
     const wasDone = isReminderDone(reminder);
@@ -141,11 +120,10 @@ export default function GardenDashboard() {
           </div>
           <button
             onClick={() => setShowAddModal(true)}
-            aria-label="Add new specimen"
             className="flex items-center gap-1.5 bg-black text-white px-4 py-2 rounded-xl text-xs font-bold hover:opacity-80 active:scale-95 transition-all shadow-sm"
           >
             <Md.MdAdd className="text-sm" />
-            <span className="hidden md:inline">New Specimen</span>
+            <p className={'hidden lg:block md:block'}>New Specimen</p>
           </button>
         </header>
 

@@ -14,10 +14,10 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { markReminderDone } from '../../../service/careSchedule';
 import {
   remoteThenLocal,
   createDocOnlineFirst,
-  updateDocOnlineFirst,
   deleteDocOnlineFirst,
   getActiveUserId,
 } from '../../../offline/offlineStore';
@@ -102,13 +102,11 @@ export async function createTask(userId, {
 // ─────────────────────────────────────────────────────────────
 
 export async function completeTask(taskId) {
-  const userId = getActiveUserId();
-  await updateDocOnlineFirst(userId, 'reminders', taskId, { completed: true });
+  await markReminderDone(taskId, true);
 }
 
 export async function uncompleteTask(taskId) {
-  const userId = getActiveUserId();
-  await updateDocOnlineFirst(userId, 'reminders', taskId, { completed: false });
+  await markReminderDone(taskId, false);
 }
 
 

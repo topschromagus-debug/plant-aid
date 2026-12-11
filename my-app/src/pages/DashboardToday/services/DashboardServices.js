@@ -18,6 +18,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { markReminderDone } from '../../../service/careSchedule';
 import { getSeasonalTip } from '../utils/season';
 
 // ─────────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
   const apiKey = import.meta.env.VITE_WEATHER_API;
   const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url, { cache: 'no-store' }); // always live data
   if (!res.ok) throw new Error(`Weather API error: ${res.status}`);
 
   const data = await res.json();
@@ -40,6 +41,8 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
 
   return {
     temp:        Math.round(data.main?.temp ?? 0),
+    tempMax:     Math.round(data.main?.temp_max ?? data.main?.temp ?? 0),
+    tempMin:     Math.round(data.main?.temp_min ?? data.main?.temp ?? 0),
     feelsLike:   Math.round(data.main?.feels_like ?? 0),
     humidity,
     description: data.weather?.[0]?.description ?? '',
@@ -58,13 +61,14 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
 
 // 5-day forecast (3-hourly steps) aggregated into daily buckets.
 // Free OpenWeatherMap tier → today + 4 upcoming days.
-// Returns [{ key, day, icon, description, temp, max, min, humidity, isRainy }]
+// Returns [{ key, day, fullDate, icon, description, temp, max, min, humidity,
+//            isRainy, pop, rainMm, wind, hourly[] }]
 // (ordered oldest → newest; first entry is today).
 export async function fetchForecast(lat, lon) {
   const apiKey = import.meta.env.VITE_WEATHER_API;
   const url = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url, { cache: 'no-store' }); // always live data
   if (!res.ok) throw new Error(`Forecast API error: ${res.status}`);
 
   const data = await res.json();
@@ -98,9 +102,22 @@ export async function fetchForecast(lat, lon) {
       Math.abs(new Date(best.dt * 1000).getHours() - 13) ? e : best,
     entries[0]);
 
+    // Extra detail for the clickable day view.
+    const pop    = Math.round(Math.max(...entries.map((e) => e.pop ?? 0)) * 100); // % chance of rain
+    const rainMm = Math.round(entries.reduce((sum, e) => sum + (e.rain?.['3h'] ?? 0), 0) * 10) / 10;
+    const wind   = Math.round(Math.max(...entries.map((e) => e.wind?.speed ?? 0)));
+    const hourly = entries.map((e) => ({
+      time:   new Date(e.dt * 1000).toLocaleTimeString('en-US', { hour: 'numeric', hour12: true }),
+      icon:   e.weather?.[0]?.icon ?? '01d',
+      temp:   Math.round(e.main?.temp ?? 0),
+      pop:    Math.round((e.pop ?? 0) * 100),
+      isRainy: (() => { const id = e.weather?.[0]?.id ?? 800; return id >= 200 && id < 700; })(),
+    }));
+
     return {
       key:         date.toDateString(),              // local-day key for comparisons
       day:         date.toLocaleDateString('en-US', { weekday: 'short' }),
+      fullDate:    date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       icon:        mid.weather?.[0]?.icon ?? '01d',
       description: mid.weather?.[0]?.description ?? '',
       temp:        max,
@@ -108,6 +125,10 @@ export async function fetchForecast(lat, lon) {
       min,
       humidity,
       isRainy,
+      pop,
+      rainMm,
+      wind,
+      hourly,
     };
   });
 }
@@ -413,27 +434,27 @@ export function getUserLocation() {
 
 
 export function getBotanicalInsight(weather) {
-  if (!weather) return 'Check on your plants today and make sure they have enough light and water.';
+  if (!weather) return 'Check on your plants today. Make sure they have enough light and water.';
 
   const seasonalTip = getSeasonalTip(weather);
   const withSeason = (text) => (seasonalTip ? `${text} ${seasonalTip}` : text);
 
   if (weather.isRainy)
-    return withSeason('Rain is on the way! Skip manual watering today – your outdoor plants are covered. Watch for waterlogged soil and ensure drainage is clear.');
+    return withSeason('Rain is coming! No need to water your plants outside today. Make sure your pots are not filling up with water.');
 
   if (weather.isHumid && weather.isSunny)
-    return withSeason(`High humidity (${weather.humidity}%) with sunshine is perfect for tropical misting. Give your Monstera and Calathea collection some love this afternoon.`);
+    return withSeason(`The air is humid (${weather.humidity}%) and sunny. Leafy plants will like a light spray of water on their leaves this afternoon.`);
 
   if (weather.temp >= 32)
-    return withSeason(`It's ${weather.temp}°C outside – heat stress alert! Move sensitive plants out of direct afternoon sun and increase watering frequency today.`);
+    return withSeason(`It's ${weather.temp}°C. Very hot! Move delicate plants out of the afternoon sun and check if they need more water today.`);
 
   if (weather.temp <= 18)
-    return withSeason(`Cool temperatures today (${weather.temp}°C). Protect sensitive plants from cold drafts and hold off on fertilising until it warms up.`);
+    return withSeason(`It's cool today (${weather.temp}°C). Keep delicate plants away from cold wind and wait for warmer days before adding fertilizer.`);
 
   if (weather.isHumid)
-    return withSeason(`Humidity is at ${weather.humidity}% – great conditions for propagation. Consider misting leafy plants and checking for fungal issues on dense foliage.`);
+    return withSeason(`The air is humid (${weather.humidity}%). Water a little less, and check thick, leafy plants for spots or mold.`);
 
-  return withSeason(`${weather.temp}°C with ${weather.description} – a great day for outdoor plant care. Ideal conditions for repotting or transplanting seedlings.`);
+  return withSeason(`${weather.temp}°C with ${weather.description}. A good day to care for your plants or move them to bigger pots.`);
 }
 
 
@@ -475,7 +496,7 @@ export async function fetchTodayReminders(userId) {
 
 
 export async function completeReminder(reminderId) {
-  await updateDoc(doc(db, 'reminders', reminderId), { status: 'COMPLETED' });
+  await markReminderDone(reminderId, true);
 }
 
 /**

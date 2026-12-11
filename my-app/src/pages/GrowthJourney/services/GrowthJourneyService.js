@@ -39,34 +39,42 @@ export const GROWTH_STAGES = [
   {
     key:         'Early Growth',
     title:       'Early Growth',
-    description: 'Germination successful. Initial cotyledon development and root anchoring phase.',
+    description: 'New or young plant. Its roots are getting used to the pot. Water on time and do not move it around too much.',
     icon:        'sprout',
   },
   {
     key:         'Vegetative Growth',
     title:       'Vegetative Growth',
-    description: 'Rapid biomass accumulation. Focus on leaf expansion and structural stem reinforcement.',
+    description: 'Growing new leaves and stems. Keep following your watering and fertilizer tasks.',
     icon:        'leaf',
   },
   {
     key:         'Flowering',
     title:       'Flowering',
-    description: 'Transition to reproductive state. Buds forming at axillary nodes under specialised light cycles.',
+    description: 'Making buds or flowers. Only for plants that flower. Leafy plants and succulents can skip this.',
     icon:        'flower',
   },
   {
-    key:         'Fruit Formation',
-    title:       'Fruit Formation',
-    description: 'Post-pollination swelling. Nutrient redirection toward botanical ovaries and seed development.',
+    key:         'Mature',
+    title:       'Mature',
+    description: 'Fully grown. Keep caring for it, trim it when needed, and move it to a bigger pot when the roots fill it.',
     icon:        'seedling',
   },
-  {
-    key:         'Mature Fruiting',
-    title:       'Mature Fruiting',
-    description: 'Peak ripeness. Reaching optimal terpene and sugar profiles for final harvesting.',
-    icon:        'harvest',
-  },
 ];
+
+/**
+ * Older records used fruit-crop stage names. Map them to the
+ * household-plant stages so existing plants keep their place.
+ */
+const LEGACY_STAGE_ALIASES = {
+  'Fruit Formation': 'Mature',
+  'Mature Fruiting': 'Mature',
+};
+
+export function normalizeStageKey(stageKey) {
+  const key = LEGACY_STAGE_ALIASES[stageKey] ?? stageKey;
+  return GROWTH_STAGES.some((s) => s.key === key) ? key : GROWTH_STAGES[0].key;
+}
 
 /**
  * Get the numeric index (0-based) for a given stage key.
@@ -76,7 +84,8 @@ export const GROWTH_STAGES = [
  * @returns {number}
  */
 export function stageIndexOf(stageKey) {
-  const idx = GROWTH_STAGES.findIndex((s) => s.key === stageKey);
+  const key = normalizeStageKey(stageKey);
+  const idx = GROWTH_STAGES.findIndex((s) => s.key === key);
   return idx === -1 ? 0 : idx;
 }
 
@@ -87,7 +96,8 @@ export function stageIndexOf(stageKey) {
  * @returns {object}
  */
 export function stageByKey(stageKey) {
-  return GROWTH_STAGES.find((s) => s.key === stageKey) ?? GROWTH_STAGES[0];
+  const key = normalizeStageKey(stageKey);
+  return GROWTH_STAGES.find((s) => s.key === key) ?? GROWTH_STAGES[0];
 }
 
 

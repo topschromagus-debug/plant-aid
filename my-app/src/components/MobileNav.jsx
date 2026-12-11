@@ -25,7 +25,7 @@ import {
 
 
 
-import {CameraSheet,NotificationsPopup,NavButton,WebcamCapture} from './index'
+import {CameraSheet,NotificationsPopup,NavButton} from './index'
 
 const STORAGE_KEY = 'plantaid_active_route';
 
@@ -59,7 +59,9 @@ export default function MobileNav() {
 ];
 
   const [webcamOpen, setWebcamOpen] = useState(false);
-  const [pendingFiles, setPendingFiles] = useState(null); // photo handed to the Quick Scan sheet
+  const videoRef = useRef(null);
+const canvasRef = useRef(null);
+const streamRef = useRef(null);
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const navigate = useNavigate();
@@ -116,7 +118,23 @@ export default function MobileNav() {
                     <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-50 flex flex-row items-center gap-3 bg-white rounded-2xl shadow-xl border border-[#c8c5ca]/40 px-4 py-3">
                       {/* Capture */}
                       <button
-                        onClick={() => { setFabOpen(false); setWebcamOpen(true); }}
+                        onClick={() => {
+  setFabOpen(false);
+  setWebcamOpen(true);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then((stream) => {
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+    })
+    .catch(() => {
+      // fallback to file input if camera denied
+      cameraInputRef.current?.click();
+      setWebcamOpen(false);
+    });
+}}
                         className="flex flex-col items-center gap-1 active:scale-90 transition-all"
                       >
                         <div className="w-11 h-11 rounded-xl bg-[#a6f2d1]/40 flex items-center justify-center">
@@ -199,7 +217,7 @@ export default function MobileNav() {
 
       {/* Camera sheet */}
       {cameraOpen && (
-        <CameraSheet initialFiles={pendingFiles} onClose={() => { setCameraOpen(false); setPendingFiles(null); }} />
+        <CameraSheet onClose={() => setCameraOpen(false)} />
       )}
 
       {/* Notifications popup */}
@@ -217,8 +235,11 @@ export default function MobileNav() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            setPendingFiles(file);
             setCameraOpen(true);
+            setTimeout(() => {
+              const event = new CustomEvent('quick-scan-file', { detail: file });
+              window.dispatchEvent(event);
+            }, 100);
           }
           e.target.value = '';
         }}
@@ -228,29 +249,74 @@ export default function MobileNav() {
       <input
         ref={galleryInputRef}
         type="file"
-                className="hidden"
+        accept="image/*"
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            setPendingFiles(file);
             setCameraOpen(true);
+            setTimeout(() => {
+              const event = new CustomEvent('quick-scan-file', { detail: file });
+              window.dispatchEvent(event);
+            }, 100);
           }
           e.target.value = '';
         }}
       />
 
-      {/* Live camera (shared component: handles permission, readiness, cleanup) */}
-      {webcamOpen && (
-        <WebcamCapture
-          onClose={() => setWebcamOpen(false)}
-          onFallback={() => { setWebcamOpen(false); cameraInputRef.current?.click(); }}
-          onCapture={(file) => {
-            setWebcamOpen(false);      // unmounting stops the camera
-            setPendingFiles(file);
-            setCameraOpen(true);
+      {/* Webcam Modal */}
+{webcamOpen && (
+  <>
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50" />
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 p-4">
+     <div className="relative w-full max-w-sm rounded-[24px] overflow-hidden border-4 border-[#1b6b51] shadow-2xl bg-black" style={{ height: '65vh' }}>
+       <video
+  ref={videoRef}
+  className="w-full h-full object-cover"
+  autoPlay
+  playsInline
+  muted
+/>
+        <canvas ref={canvasRef} className="hidden" />
+        <button
+          onClick={() => {
+            streamRef.current?.getTracks().forEach(t => t.stop());
+            setWebcamOpen(false);
           }}
-        />
-      )}
+          className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center text-white"
+        >
+          <MdClose className="text-xl" />
+        </button>
+      </div>
+
+      {/* Shutter button */}
+      <button
+        onClick={() => {
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!video || !canvas) return;
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          canvas.getContext('2d').drawImage(video, 0, 0);
+          canvas.toBlob((blob) => {
+            if (!blob) return;
+            const file = new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
+            streamRef.current?.getTracks().forEach(t => t.stop());
+            setWebcamOpen(false);
+            setCameraOpen(true);
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('quick-scan-file', { detail: file }));
+            }, 100);
+          }, 'image/jpeg', 0.92);
+        }}
+        className="w-[72px] h-[72px] rounded-full bg-white border-4 border-[#1b6b51] flex items-center justify-center shadow-xl active:scale-90 transition-all"
+      >
+        <MdPhotoCamera className="text-[32px] text-[#1b6b51]" />
+      </button>
+      <p className="text-white/60 text-xs">Tap to capture</p>
+    </div>
+  </>
+)}
     </>
   );
 }

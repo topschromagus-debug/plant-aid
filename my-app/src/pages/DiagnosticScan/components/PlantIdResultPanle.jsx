@@ -1,10 +1,10 @@
-import  { useState,  } from 'react';
+import  { useState, useEffect } from 'react';
 
 import {
   formatConfidence,
   getHealthConfig,
 } from '../services/Diagnostic';
-import { ConfidenceBar,PlantAnalysisCard } from '../components/index';
+import { ConfidenceBar,PlantAnalysisCard,LeafConditionCard } from '../components/index';
 import {
   MdCheckCircle,
   MdWarning,
@@ -16,6 +16,8 @@ import {
   MdAutoAwesome,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
+import PlantProblemPanel from '../../TipSlider/components/PlantProblemPanel';
+import { findPlantByName } from '../../PlantDirectory/services/PlantService';
 import { VideoRecommendations } from '../../../components/video';
 import { MIN_CONFIDENT_PROBABILITY } from '../../../constant/videoTopics';
 
@@ -34,6 +36,14 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
   const identificationConfident = (topMatch?.probability ?? 0) >= MIN_CONFIDENT_PROBABILITY;
   const diseaseConfident        = (topDisease?.probability ?? 0) >= MIN_CONFIDENT_PROBABILITY;
   const videoPlant     = topMatch?.commonNames?.[0] || topMatch?.name || '';
+
+  // Care guide from the directory (if this plant is in it) for tailored tips.
+  const [catalogPlant, setCatalogPlant] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    if (videoPlant) findPlantByName(videoPlant).then((p) => { if (alive) setCatalogPlant(p); }).catch(() => {});
+    return () => { alive = false; };
+  }, [videoPlant]);
   const videoCondition = topDisease?.commonNames?.[0] || topDisease?.name || '';
 
   return (
@@ -83,6 +93,7 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
         {[
           { key: 'identification', label: 'Identification',    icon: MdLocalFlorist },
           { key: 'health',         label: 'Health Assessment', icon: MdBiotech       },
+          { key: 'tips',           label: 'Problems & Tips',   icon: MdLocalFlorist  },
           { key: 'analysis',       label: 'AI Analysis',   icon: MdAutoAwesome   },
         ].map(({ key, label, icon: Icon }) => (
           <button key={key} onClick={() => setActiveTab(key)}
@@ -104,6 +115,7 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
       {/* Identification tab */}
       {activeTab === 'identification' && (
         <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-[#c8c5ca]/40 dark:border-zinc-700/50 p-6 space-y-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:shadow-zinc-900/20\">
+          <LeafConditionCard condition={result.condition} plant={{ name: videoPlant }} compact onSeeDetails={() => setActiveTab('tips')} />
           <h3 className="text-base font-bold text-black dark:text-white">All Suggestions</h3>
           {result.suggestions.length === 0
             ? <p className="text-sm text-[#47464a]">No species suggestions returned.</p>
@@ -148,6 +160,7 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
       {/* Health tab */}
       {activeTab === 'health' && (
         <div className="bg-white rounded-3xl border border-[#c8c5ca]/40 p-6 space-y-5 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+          <LeafConditionCard condition={result.condition} plant={{ name: videoPlant }} />
           <div className={`flex items-center gap-3 p-4 rounded-2xl border ${healthCfg.bg} ${healthCfg.border}`}>
             {healthCfg.assessed === false
               ? <MdHelpOutline  className={`text-2xl ${healthCfg.text}`} />
@@ -220,6 +233,18 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Problems & Tips tab: problems found in the photo + tips for this plant */}
+      {activeTab === 'tips' && (
+        <div className="bg-white rounded-3xl border border-[#c8c5ca]/40 p-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+          <PlantProblemPanel
+            key={`${videoPlant}-${catalogPlant?.id ?? 'x'}`}
+            plant={{ ...(catalogPlant ?? {}), name: videoPlant, scientificName: topMatch?.name || '' }}
+            detectedIds={result.condition?.problemIds ?? []}
+            photoCondition={result.condition ?? null}
+          />
         </div>
       )}
 

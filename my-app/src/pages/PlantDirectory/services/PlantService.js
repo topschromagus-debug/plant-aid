@@ -14,12 +14,13 @@ import {
   getDocs,
   getDoc,
   addDoc,
+  deleteDoc,
   doc,
   Timestamp,
 } from 'firebase/firestore';
-import { removeUserPlantCascade } from '../../GardenDashboard/services/removeUserPlant';
 
 import { db } from '../../../firebase/firebase';
+import { createCareSchedule, removeCareSchedule } from '../../../service/careSchedule';
 
 
 // ─────────────────────────────────────────────────────────────
@@ -160,6 +161,16 @@ export async function addPlantToGarden(userId, plant) {
     createdAt:    Timestamp.now(),
   });
 
+  // The system creates the watering/fertilizing tasks from the care guide.
+  await createCareSchedule({
+    userId,
+    userPlantId:         docRef.id,
+    plantName:           plant.name,
+    wateringFrequency:   plant.wateringFrequency,
+    fertilizerFrequency: plant.fertilizerFrequency,
+    pests:               plant.pests,
+  });
+
   return docRef.id;
 }
 
@@ -169,8 +180,9 @@ export async function addPlantToGarden(userId, plant) {
  * @param {string} userPlantId
  * @returns {Promise<void>}
  */
-export async function removePlantFromGarden(userPlantId, userId) {
-  await removeUserPlantCascade(userId, userPlantId);
+export async function removePlantFromGarden(userPlantId) {
+  await deleteDoc(doc(db, 'userPlants', userPlantId));
+  await removeCareSchedule(userPlantId);
 }
 
 /**
@@ -186,7 +198,7 @@ export async function togglePlantInGarden(userId, plant) {
   const existing = await findUserPlant(userId, plant.id);
 
   if (existing) {
-    await removePlantFromGarden(existing.id, userId);
+    await removePlantFromGarden(existing.id);
     return { added: false, userPlantId: existing.id };
   }
 
@@ -281,9 +293,8 @@ export async function findPlantByName(name) {
   return { id: d.id, ...d.data() };
 }
 
-/** Shape of a new catalog (`plants`) document. Shared by every code path that creates one. */
-export function buildCatalogDoc(data) {
-  return {
+export async function addPlantToCatalog(data) {
+  const docRef = await addDoc(collection(db, 'plants'), {
     name:                data.name,
     scientificName:      data.scientificName ?? '',
     description:         data.description ?? '',
@@ -295,10 +306,6 @@ export function buildCatalogDoc(data) {
     pests:               data.pests ?? [],
     diseases:            data.diseases ?? [],
     createdAt:           Timestamp.now(),
-  };
-}
-
-export async function addPlantToCatalog(data) {
-  const docRef = await addDoc(collection(db, 'plants'), buildCatalogDoc(data));
+  });
   return docRef.id;
 }

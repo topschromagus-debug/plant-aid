@@ -15,8 +15,9 @@ import {
   sunlightLabel,
   daysSincePlanted,
 } from '../services/PlantDetailService';
+import { monthlyCareActivity, careLog } from '../../../service/careLogic';
 
-export default function ProgressView({ masterPlant, userPlant, journals }) {
+export default function ProgressView({ masterPlant, userPlant, journals = [], reminders = [] }) {
   const days        = daysSincePlanted(userPlant?.plantedDate);
   const growthDays  = masterPlant?.growthDays || 90;
 
@@ -27,14 +28,15 @@ export default function ProgressView({ masterPlant, userPlant, journals }) {
   const effectiveDays  = days + journalBonus;
   const progressPct    = Math.min(100, Math.round((effectiveDays / growthDays) * 100));
 
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'];
-  const currentMonth = new Date().getMonth();
-  const bars = months.map((month, i) => ({
-    month,
-    value: Math.round(20 + Math.sin((i / 6) * Math.PI) * 70),
-    active: i === Math.min(currentMonth, 6),
-  }));
-  const maxVal = Math.max(...bars.map((b) => b.value));
+  // Real care activity: completed care tasks + journal logs per month.
+  const bars   = monthlyCareActivity(reminders, journals, new Date(), 6);
+  const maxVal = Math.max(1, ...bars.map((b) => b.total));
+  const totalActivity = bars.reduce((sum, b) => sum + b.total, 0);
+
+  const water = careLog(reminders, 'WATER');
+  const feed  = careLog(reminders, 'FERTILIZE');
+  const shortDate = (d) => (d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—');
+  const isCatalogPlant = Boolean(masterPlant?.category);
 
   const statCards = [
     {
@@ -61,7 +63,7 @@ export default function ProgressView({ masterPlant, userPlant, journals }) {
     {
       icon: MdTimeline,
       label: 'Maturity',
-      value: masterPlant?.growthDays ? `${masterPlant.growthDays} days` : '—',
+      value: masterPlant?.growthDays ? `${masterPlant.growthDays} day${masterPlant.growthDays === 1 ? '' : 's'}` : '—',
       iconColor: 'text-[#47464a]',
       bg: 'bg-[#47464a]/10',
     },
@@ -122,46 +124,72 @@ export default function ProgressView({ masterPlant, userPlant, journals }) {
           </div>
         </div>
 
-        {/* Growth Trajectory Chart */}
+        {/* Care Activity Chart (real data) */}
         <div className="lg:col-span-2 bg-white border border-[#c8c5ca] rounded-md p-6">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
             <div>
-              <p className="text-xs font-bold text-[#47464a] uppercase tracking-widest mb-1">Growth Trajectory</p>
-              <p className="text-lg font-semibold text-[#1a1b22] tracking-tight">Monthly Overview</p>
+              <p className="text-xs font-bold text-[#47464a] uppercase tracking-widest mb-1">Care Activity</p>
+              <p className="text-lg font-semibold text-[#1a1b22] tracking-tight">Last 6 Months</p>
             </div>
             <div className="flex items-center gap-3 text-[10px] text-[#47464a] uppercase tracking-widest">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#1b6b51] inline-block" />
-                This month
+                Care tasks done
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#1b6b51]/25 inline-block" />
-                Previous
+                <span className="w-2 h-2 rounded-full bg-[#1b6b51]/35 inline-block" />
+                Journal logs
               </span>
             </div>
           </div>
 
-          <div className="flex items-end gap-2 h-36">
-            {bars.map((bar, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                <span className={`text-[9px] font-bold ${bar.active ? 'text-[#1b6b51]' : 'text-transparent'}`}>
-                  {bar.value}%
-                </span>
-                <div className="w-full flex items-end" style={{ height: '88px' }}>
-                  <div
-                    className={`w-full rounded-sm transition-all duration-500 ${
-                      bar.active ? 'bg-[#1b6b51]' : 'bg-[#1b6b51]/15 hover:bg-[#1b6b51]/35'
-                    }`}
-                    style={{ height: `${(bar.value / maxVal) * 100}%` }}
-                  />
+          {totalActivity === 0 ? (
+            <div className="h-36 flex items-center justify-center text-center text-xs text-[#47464a]">
+              No care activity yet. Complete this plant&apos;s watering or fertilizing tasks,<br />
+              or add a journal entry, and it will appear here.
+            </div>
+          ) : (
+            <div className="flex items-end gap-2 h-36">
+              {bars.map((bar) => (
+                <div key={bar.key} className="flex-1 flex flex-col items-center gap-1">
+                  <span className={`text-[9px] font-bold ${bar.total ? 'text-[#1b6b51]' : 'text-transparent'}`}>
+                    {bar.total}
+                  </span>
+                  <div className="w-full flex flex-col justify-end" style={{ height: '88px' }}>
+                    <div
+                      className="w-full rounded-t-sm bg-[#1b6b51]/35"
+                      style={{ height: `${(bar.logs / maxVal) * 100}%` }}
+                      title={`${bar.logs} journal log(s)`}
+                    />
+                    <div
+                      className={`w-full bg-[#1b6b51] ${bar.logs ? '' : 'rounded-t-sm'}`}
+                      style={{ height: `${(bar.care / maxVal) * 100}%` }}
+                      title={`${bar.care} care task(s) done`}
+                    />
+                  </div>
+                  <span className={`text-[9px] font-bold ${bar.active ? 'text-[#1b6b51]' : 'text-[#47464a]'}`}>
+                    {bar.month}
+                  </span>
                 </div>
-                <span className={`text-[9px] font-bold ${bar.active ? 'text-[#1b6b51]' : 'text-[#47464a]'}`}>
-                  {bar.month}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
+      </div>
+
+      {/* Care Log (from completed tasks) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          { label: 'Last watered',     value: shortDate(water.last) },
+          { label: 'Next watering',    value: shortDate(water.next) },
+          { label: 'Last fertilized',  value: shortDate(feed.last) },
+          { label: 'Next fertilizing', value: shortDate(feed.next) },
+        ].map(({ label, value }) => (
+          <div key={label} className="bg-[#fbf8ff] border border-[#c8c5ca] rounded-md p-4">
+            <p className="text-[10px] font-bold text-[#47464a] uppercase tracking-widest">{label}</p>
+            <p className="text-sm font-bold text-[#1a1b22] mt-0.5">{value}</p>
+          </div>
+        ))}
       </div>
 
       {/* Stat Cards Row */}
@@ -184,7 +212,7 @@ export default function ProgressView({ masterPlant, userPlant, journals }) {
         <div className="md:col-span-2 bg-[#1a1b22] text-[#fbf8ff] rounded-md p-5 flex flex-col gap-2 relative overflow-hidden">
           <div className="flex items-center gap-2">
             <MdAutoAwesome className="text-[#237157] text-sm flex-shrink-0" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#237157]">AI Care Tip</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[#237157]">{isCatalogPlant ? 'Care Guide' : 'AI Care Tip'}</span>
           </div>
           <p className="text-sm font-semibold text-white tracking-tight leading-snug">
             {masterPlant?.name || 'Your Plant'} Care Guide

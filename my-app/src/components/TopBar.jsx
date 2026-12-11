@@ -8,7 +8,9 @@ import {MdNotificationsActive, MdClose, MdWaterDrop,
 import { FaGoogle, FaGithub } from 'react-icons/fa';
 import { ProfileDropdown,Notification } from './index';
 import { useAuth } from '../pages/Auth/Service/AuthContext';
-import { subscribeNotifications, markReminderCompleted, checkAndNotifyOverdueReminders } from '../service/notificationService';
+import { subscribeNotifications, checkAndNotifyOverdueReminders } from '../service/notificationService';
+import { markReminderDone } from '../service/careSchedule';
+import usePhoneReminders from '../hooks/usePhoneReminders';
 import { subscribeLoginHistory } from '../pages/Auth/Service/LoginHistory';
 
 // ─────────────────────────────────────────────────────────────
@@ -152,13 +154,16 @@ useEffect(() => {
   const handleDismiss = async (id) => {
     setDismissing(id);
     try {
-      await markReminderCompleted(id);
+      await markReminderDone(id, true); // also schedules the next task
     } catch (err) {
       console.error('Failed to dismiss:', err);
     } finally {
       setDismissing(null);
     }
   };
+
+  // Phone notification for every task that becomes due
+  usePhoneReminders(currentUser?.uid, reminders);
 
   const unreadCount = reminders.filter((n) => n.unread).length;
 

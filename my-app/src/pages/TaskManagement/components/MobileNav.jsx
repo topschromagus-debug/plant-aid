@@ -7,9 +7,6 @@
 import { useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
-import {
-  MdAddCircleOutline,
-} from 'react-icons/md';
 import { NAV_ITEMS } from '../../../constant/sectionNavList';
 
 
@@ -43,19 +40,6 @@ export default function MobileNav({ setModalOpen }) {
           );
         })}
 
-        {/* Add Task CTA */}
-        <button
-          onClick={() => setModalOpen(true)}
-          className="flex flex-col items-center justify-center flex-1 py-1 text-[#47464a] hover:text-[#1b6b51] active:scale-95 transition-all"
-        >
-          <MdAddCircleOutline className="text-xl text-[#1b6b51]" />
-          <span
-            className="text-[10px] mt-0.5 font-medium tracking-tight text-[#1b6b51]"
-           
-          >
-   
-          </span>
-        </button>
 
       </nav>
     </div>

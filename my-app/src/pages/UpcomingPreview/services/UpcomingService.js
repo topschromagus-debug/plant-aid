@@ -20,6 +20,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { markReminderDone } from '../../../service/careSchedule';
 
 
 // ─────────────────────────────────────────────────────────────
@@ -190,7 +191,7 @@ export async function updateReminder(reminderId, updates) {
  * @returns {Promise<void>}
  */
 export async function markReminderComplete(reminderId) {
-  await updateDoc(doc(db, 'reminders', reminderId), { completed: true });
+  await markReminderDone(reminderId, true);
 }
 
 /**
@@ -200,7 +201,7 @@ export async function markReminderComplete(reminderId) {
  * @returns {Promise<void>}
  */
 export async function markReminderIncomplete(reminderId) {
-  await updateDoc(doc(db, 'reminders', reminderId), { completed: false });
+  await markReminderDone(reminderId, false);
 }
 
 /**

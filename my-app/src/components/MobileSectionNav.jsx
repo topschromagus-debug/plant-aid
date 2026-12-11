@@ -2,9 +2,6 @@ import { useState, useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../pages/Auth/Service/AuthContext';
 
-import {
-  MdAddCircleOutline,
-} from 'react-icons/md';
 
 import { NAV_ITEMS } from '../constant/sectionNavList';
 import { AddReminderModal } from './index';
@@ -82,18 +79,6 @@ export default function MobileSectionNav() {
           })}
 
           {/* Add New button */}
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex-1 flex flex-col items-center justify-center gap-1 relative active:scale-90 transition-transform duration-150"
-            style={{ WebkitTapHighlightColor: 'transparent' }}
-          >
-            <span className="flex items-center justify-center w-10 h-6 rounded-full transition-colors duration-200 hover:bg-[#a6f2d1]/40">
-              <MdAddCircleOutline className="text-[19px] text-[#1b6b51]" />
-            </span>
-            <span className="text-[10.5px] leading-none tracking-tight font-semibold text-[#1b6b51]">
-              
-            </span>
-          </button>
 
         </nav>
       </div>

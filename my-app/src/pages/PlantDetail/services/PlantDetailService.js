@@ -21,6 +21,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { markReminderDone } from '../../../service/careSchedule';
 import { lookup } from '../../../constant/plantDetail';
 
 
@@ -117,6 +118,20 @@ export async function fetchPlantReminders(userId, userPlantId) {
 }
 
 /**
+ * Pending + completed reminders of one plant, for the progress view.
+ * Equality filters only, so no extra Firestore composite index is needed.
+ */
+export async function fetchPlantReminderHistory(userId, userPlantId) {
+  const q = query(
+    collection(db, 'reminders'),
+    where('userId',      '==', userId),
+    where('userPlantId', '==', userPlantId),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+/**
  * Fetch ALL reminders (completed + pending) for a plant — for history view.
  *
  * @param {string} userId
@@ -165,7 +180,7 @@ export async function addReminder(userId, userPlantId, { title, type, reminderDa
  * @returns {Promise<void>}
  */
 export async function completeReminder(reminderId) {
-  await updateDoc(doc(db, 'reminders', reminderId), { completed: true });
+  await markReminderDone(reminderId, true);
 }
 
 /**
@@ -397,36 +412,14 @@ export async function loadPlantDetailsData(userPlantId, userId) {
   const userPlant = await fetchUserPlantById(userPlantId);
   if (!userPlant) return { userPlant: null, masterPlant: null, reminders: [], journals: [] };
 
-  const [masterPlant, reminders, journals] = await Promise.all([
+  const [masterPlant, reminders, journals, reminderHistory] = await Promise.all([
     fetchMasterPlant(userPlant.plantId),
     fetchPlantReminders(userId, userPlantId),
     fetchPlantJournals(userId, userPlantId),
+    fetchPlantReminderHistory(userId, userPlantId).catch(() => null),
   ]);
 
-  return { userPlant, masterPlant, reminders, journals };
-}
-
-/**
- * Resolve the route param of /plants/:id to one of the user's own userPlants.
- * The param is normally a userPlantId (garden cards) — this is what lets several
- * plants of the same species each open their own page. Directory links pass a
- * catalog plantId, so we fall back to "first plant of that species".
- * Another user's document is never returned.
- */
-export async function resolveUserPlant(userId, idParam) {
-  try {
-    const snap = await getDoc(doc(db, 'userPlants', idParam));
-    if (snap.exists() && snap.data().userId === userId) return { id: snap.id, ...snap.data() };
-  } catch {
-    // permission-denied etc. → treat as "not mine" and try the catalog id path
-  }
-  const q = query(
-    collection(db, 'userPlants'),
-    where('userId', '==', userId),
-    where('plantId', '==', idParam),
-  );
-  const res = await getDocs(q);
-  if (res.empty) return null;
-  const d = res.docs[0];
-  return { id: d.id, ...d.data() };
+  // reminders = pending only (Care Plan tab);
+  // reminderHistory = pending + completed (Progress tab: care activity, care log)
+  return { userPlant, masterPlant, reminders, journals, reminderHistory: reminderHistory ?? reminders };
 }

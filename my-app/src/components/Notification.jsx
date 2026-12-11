@@ -5,6 +5,7 @@ import {MdNotificationsActive, MdClose, MdWaterDrop,
   MdLogin,
 } from 'react-icons/md';
 import { FaGoogle, FaGithub } from 'react-icons/fa';
+import { phoneNotifyPermission, askPhoneNotifications } from '../service/phoneNotify';
 
 
 // ─────────────────────────────────────────────────────────────
@@ -55,6 +56,8 @@ export default function Notification({ onClose, reminders, loginHistory, loading
   const [localNotifs, setLocalNotifs] = useState(reminders);
 
   const unreadCount = reminders.filter((n) => n.unread).length;
+  const [phonePerm, setPhonePerm] = useState(() => phoneNotifyPermission());
+  const turnOnPhone = async () => setPhonePerm(await askPhoneNotifications());
 
   useEffect(() => { setLocalNotifs(reminders); }, [reminders]);
 
@@ -110,6 +113,33 @@ export default function Notification({ onClose, reminders, loginHistory, loading
             </button>
           </div>
         </div>
+
+        {/* Phone notifications for due care tasks */}
+        {phonePerm !== 'granted' && (
+          <div className="mx-3 mt-3 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5">
+            {phonePerm === 'default' && (
+              <>
+                <p className="text-xs font-semibold text-emerald-900">Get reminders on your phone</p>
+                <p className="mt-0.5 text-[11px] text-emerald-800">PlantAid will notify you when a plant care task is due.</p>
+                <button
+                  onClick={turnOnPhone}
+                  className="mt-2 rounded-lg bg-[#1b6b51] px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
+                >
+                  Turn on notifications
+                </button>
+              </>
+            )}
+            {phonePerm === 'denied' && (
+              <p className="text-[11px] text-emerald-900">Notifications are blocked. Allow notifications for this site in your browser settings to get reminders on your phone.</p>
+            )}
+            {phonePerm === 'unsupported' && (
+              <p className="text-[11px] text-emerald-900">This browser cannot show notifications. On iPhone, add PlantAid to the Home Screen first.</p>
+            )}
+          </div>
+        )}
+        {phonePerm === 'granted' && (
+          <p className="mx-4 mt-2 text-[11px] text-emerald-700">Phone notifications are on.</p>
+        )}
 
         {/* Tabs */}
         <div className="flex border-b border-zinc-100">

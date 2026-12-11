@@ -39,6 +39,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico'],
+      // Adds the "tap a reminder notification to open PlantAid" handler.
+      workbox: {
+        importScripts: ['/notification-sw.js'],
+      },
       manifest: {
         name: 'PlantAid',
         short_name: 'PlantAid',

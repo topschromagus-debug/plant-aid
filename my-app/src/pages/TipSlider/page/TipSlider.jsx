@@ -1,240 +1,224 @@
 // ============================================================
-// PlantTipsSlider.jsx
-// Tips carousel + full tips grid with search & filter.
-// Uses Topbar + FullPageLoader reusable components.
-// Seeder trigger included — see DELETE COMMENT below.
+// TipSlider.jsx  →  Plant Tips
+// Every plant in the Plant Directory, each with symptom-based tips
+// (leaf color, leaf damage, wilting, stem, growth, pests & diseases)
+// tailored to that plant's care guide. General gardening tips stay
+// below as a secondary section.
 // ============================================================
 
-import  { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { MdChevronLeft, MdChevronRight,} from 'react-icons/md';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { MdSearch, MdClose, MdWaterDrop, MdWbSunny, MdCheckCircle } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 
 import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
-import { fetchFeaturedTips, fetchTipsByCategory, incrementTipViews } from '../services/PlantTip';
-import {CATEGORY_ICONS,CAROUSEL_CATEGORIES} from '../constant/tip'
+import { useAuth } from '../../Auth/Service/AuthContext';
+import { fetchAllPlants, inferCategory, addPlantToGarden } from '../../PlantDirectory/services/PlantService';
+import { sunlightLabel } from '../../PlantDetail/services/PlantDetailService';
+import { fetchGardenPlants } from '../../../service/careSchedule';
+import { incrementTipViews } from '../services/PlantTip';
+import { AllTipsGrid, DeepDiveModal } from '../components/index';
+import PlantProblemPanel from '../components/PlantProblemPanel';
 
-import {AllTipsGrid,CarouselTipCard,DeepDiveModal} from '../components/index'
-export default function PlantTipsSlider() {
-  const carouselRef = useRef(null);
+const CATEGORIES = ['All', 'My Garden', 'Flowering', 'Foliage', 'Herbal', 'Ornamental', 'Succulents', 'Other'];
+const FALLBACK_IMG = 'https://placehold.co/150x150/ecfdf5/10b981?text=Plant';
 
-  const [tips,           setTips]           = useState([]);
-  const [loading,        setLoading]        = useState(true);
-  const [activeCategory, setActiveCategory] = useState('All');
-  const [atStart,        setAtStart]        = useState(true);
-  const [atEnd,          setAtEnd]          = useState(false);
+function PlantCard({ plant, inGarden, onOpen }) {
+  return (
+    <button
+      onClick={onOpen}
+      className="group flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-3 text-left transition-all hover:border-emerald-400 hover:shadow-md"
+    >
+      <img
+        src={plant.imageUrl || FALLBACK_IMG}
+        alt={plant.name}
+        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMG; }}
+        className="h-14 w-14 flex-shrink-0 rounded-xl object-cover bg-emerald-50"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold text-zinc-900">{plant.name}</p>
+        <p className="truncate text-xs italic text-zinc-400">{plant.scientificName}</p>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-zinc-500">
+          {Number(plant.wateringFrequency) > 0 && (
+            <span className="inline-flex items-center gap-0.5"><MdWaterDrop className="text-sky-500" /> every {plant.wateringFrequency}d</span>
+          )}
+          {plant.sunlight && (
+            <span className="inline-flex items-center gap-0.5"><MdWbSunny className="text-amber-500" /> {sunlightLabel(plant.sunlight)}</span>
+          )}
+          {inGarden && (
+            <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700"><MdCheckCircle /> In my garden</span>
+          )}
+        </div>
+      </div>
+      <span className="hidden sm:block text-xs font-bold text-emerald-700 opacity-0 group-hover:opacity-100">Tips →</span>
+    </button>
+  );
+}
 
-  // ── Modal state ──────────────────────────────────────────
+export default function PlantTips() {
+  const { currentUser } = useAuth();
+  const userId = currentUser?.uid ?? null;
+
+  const [plants,   setPlants]   = useState([]);
+  const [garden,   setGarden]   = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState(null);
+  const [search,   setSearch]   = useState('');
+  const [category, setCategory] = useState('All');
+  const [selected, setSelected] = useState(null);
   const [selectedTip, setSelectedTip] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [all, mine] = await Promise.all([
+        fetchAllPlants(),
+        userId ? fetchGardenPlants(userId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setPlants(all.map((p) => ({ ...p, category: inferCategory(p) })));
+      setGarden(mine);
+      setError(null);
+    } catch (err) {
+      console.error('Plant tips load error:', err);
+      setError('Could not load plants. Please check your connection.');
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // plantId → the user's garden copy
+  const gardenByPlant = useMemo(() => {
+    const map = new Map();
+    for (const up of garden) if (up.plantId && !map.has(up.plantId)) map.set(up.plantId, up);
+    return map;
+  }, [garden]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return plants.filter((p) => {
+      if (category === 'My Garden' && !gardenByPlant.has(p.id)) return false;
+      if (category !== 'All' && category !== 'My Garden' && p.category !== category) return false;
+      if (!q) return true;
+      return [p.name, p.scientificName, p.description].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [plants, search, category, gardenByPlant]);
+
+  const handleAddToGarden = useCallback(async () => {
+    if (!userId || !selected) return;
+    await addPlantToGarden(userId, selected);
+    const mine = await fetchGardenPlants(userId).catch(() => []);
+    setGarden(mine);
+  }, [userId, selected]);
 
   const handleDeepDive = useCallback(async (tip) => {
     setSelectedTip(tip);
-    try { await incrementTipViews(tip.id); } catch (err) { console.error('Failed to increment views:', err); }
+    try { await incrementTipViews(tip.id); } catch { /* views are optional */ }
   }, []);
 
-  const handleCloseModal = useCallback(() => {
-    setSelectedTip(null);
-  }, []);
-
-
-  // ── Fetch carousel tips whenever category changes ────────
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const load = async () => {
-      try {
-        const data = activeCategory === 'All'
-          ? await fetchFeaturedTips(8)
-          : await fetchTipsByCategory(activeCategory, 8);
-        if (!cancelled) setTips(data);
-      } catch (err) {
-        console.error('Failed to load tips:', err);
-        if (!cancelled) setTips([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, [activeCategory]);
+    document.body.style.overflow = selected ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [selected]);
 
-  // ── Scroll position tracking ─────────────────────────────
-  const updateButtons = () => {
-    const el = carouselRef.current;
-    if (!el) return;
-    setAtStart(el.scrollLeft <= 4);
-    setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - 4);
-  };
+  if (loading) return <FullPageLoader message="Loading plant tips" />;
 
-  useEffect(() => {
-    const el = carouselRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', updateButtons);
-    window.addEventListener('resize', updateButtons);
-    updateButtons();
-    return () => {
-      el.removeEventListener('scroll', updateButtons);
-      window.removeEventListener('resize', updateButtons);
-    };
-  }, [tips]);
-
-  const scrollCarousel = (direction) => {
-    const el = carouselRef.current;
-    if (!el) return;
-    el.scrollBy({ left: direction * el.offsetWidth * 0.75, behavior: 'smooth' });
-  };
-
-  if (loading && tips.length === 0) {
-    return <FullPageLoader message="Loading botanical insights" />;
-  }
+  const selectedGarden = selected ? gardenByPlant.get(selected.id) : null;
 
   return (
-    <div className="bg-[#fbf8ff] dark:bg-[#0f0f0f] text-[#1a1b22] dark:text-gray-100 min-h-screen flex flex-col overflow-x-hidden pb-28 md:pb-0">
-
+    <div className="bg-[#fbf8ff] text-[#1a1b22] min-h-screen flex flex-col overflow-x-hidden pb-28 md:pb-0">
       <Topbar />
+      <div className="block lg:hidden"><MobileNav /></div>
 
-      {/* Mobile nav */}
-      <div className="block lg:hidden">
-        <MobileNav />
-      </div>
+      <main className="flex-grow px-4 md:px-6 py-10 w-full max-w-6xl mx-auto">
+        <header className="mb-6">
+          <span className="text-xs font-semibold text-black/50 tracking-widest uppercase">Plant Tips</span>
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight mt-1">What is wrong with my plant?</h1>
+          <p className="text-base text-[#47464a] max-w-2xl mt-2 leading-relaxed">
+            Pick your plant, then pick what you see, like yellow or dry leaves. We will tell you why it happens and what to do. <span className="text-zinc-400">(Pumili ng halaman at ng problema.)</span>
+          </p>
+        </header>
 
-      <main className="flex-grow px-4 md:px-6 py-12 w-full max-w-7xl mx-auto">
+        <div className="relative mb-4">
+          <MdSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-xl text-zinc-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search a plant, e.g. Oregano, Aloe Vera, Rose"
+            className="w-full rounded-2xl border border-zinc-200 bg-white py-3.5 pl-12 pr-4 text-sm focus:border-emerald-500 focus:outline-none"
+          />
+        </div>
 
-        {/* ── CAROUSEL SECTION ─────────────────────────────── */}
-        <section>
-          <div className="mb-6">
-            <span className="text-xs font-semibold text-black/50 dark:text-gray-400 tracking-widest uppercase">
-              Curated Learning
-            </span>
-            <div className="flex items-end justify-between flex-wrap gap-4 mt-1">
-              <div>
-                <h2 className="text-3xl md:text-4xl font-bold text-black dark:text-white tracking-tight max-w-lg">
-                  Daily Gardening Insights
-                </h2>
-                <p className="text-base text-[#47464a] max-w-xl mt-2 leading-relaxed">
-                  Clinically-tested botanical techniques designed to help your indoor flora thrive.
-                </p>
-              </div>
-              <div className="flex gap-2 self-end">
-                <button
-                  onClick={() => scrollCarousel(-1)}
-                  disabled={atStart}
-                  className={`w-11 h-11 rounded-full border border-[#c8c5ca] flex items-center justify-center transition-all duration-200 active:scale-95 ${
-                    atStart ? 'opacity-30 cursor-not-allowed' : 'hover:bg-[#e8e7f1] cursor-pointer'
-                  }`}
-                >
-                  <MdChevronLeft className="text-[22px]" />
-                </button>
-                <button
-                  onClick={() => scrollCarousel(1)}
-                  disabled={atEnd}
-                  className={`w-11 h-11 rounded-full border border-[#c8c5ca] flex items-center justify-center transition-all duration-200 active:scale-95 ${
-                    atEnd ? 'opacity-30 cursor-not-allowed' : 'hover:bg-[#e8e7f1] cursor-pointer'
-                  }`}
-                >
-                  <MdChevronRight className="text-[22px]" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Category Filter Tabs */}
-          <div className="flex gap-2 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden mb-6">
-            {CAROUSEL_CATEGORIES.map((cat) => {
-              const CatIcon = CATEGORY_ICONS[cat];
-              return (
-                <button
-                  key={cat}
-                  onClick={() => setActiveCategory(cat)}
-                  className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap border transition-all duration-200 ${
-                    activeCategory === cat
-                      ? 'bg-black text-white border-black'
-                      : 'bg-white text-[#47464a] border-[#c8c5ca]/60 hover:border-[#1b6b51]/40'
-                  }`}
-                >
-                  {CatIcon && <CatIcon className="text-sm" />}
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Carousel */}
-          {tips.length === 0 && !loading ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-4 text-center w-full max-w-sm mx-auto">
-              <div className="w-16 h-16 bg-[#a6f2d1]/30 rounded-2xl flex items-center justify-center">
-                <IoLeaf className="text-3xl text-[#1b6b51]" />
-              </div>
-              <p className="text-base font-bold text-black dark:text-white">No tips yet</p>
-              <p className="text-sm text-[#47464a]">
-                {activeCategory === 'All' ? 'Tips are on the way. Check back soon!' : `No tips found for "${activeCategory}" yet.`}
-              </p>
-            </div>
-          ) : (
-            <div
-              className="[mask-image:linear-gradient(to_right,black_88%,transparent_100%)]"
-              style={{ WebkitMaskImage: 'linear-gradient(to right, black 88%, transparent 100%)' }}
+        <div className="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] mb-2">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategory(c)}
+              className={`whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold ${
+                category === c ? 'bg-black text-white border-black' : 'bg-white text-[#47464a] border-[#c8c5ca]/60 hover:border-[#1b6b51]/40'
+              }`}
             >
-              <div
-                ref={carouselRef}
-                className="flex gap-5 overflow-x-auto pb-6 snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-                {loading
-                  ? Array.from({ length: 3 }).map((_, i) => (
-                      <div key={i} className="min-w-[260px] md:min-w-[360px] snap-start flex-shrink-0">
-                        <div className="bg-white dark:bg-zinc-900 border border-[#c8c5ca]/30 dark:border-zinc-700/50 rounded-3xl p-6 h-72 flex flex-col gap-4 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.06)] dark:shadow-zinc-900/30 animate-pulse">
-                          <div className="flex justify-between">
-                            <div className="w-12 h-12 bg-[#e8f8f1] rounded-xl" />
-                            <div className="w-20 h-6 bg-[#e8f8f1] rounded-full" />
-                          </div>
-                          <div className="h-5 bg-[#e8f8f1] rounded-lg w-3/4" />
-                          <div className="h-4 bg-[#e8f8f1] rounded-lg w-full" />
-                          <div className="h-4 bg-[#e8f8f1] rounded-lg w-5/6" />
-                          <div className="h-4 bg-[#e8f8f1] rounded-lg w-4/6 mt-auto" />
-                        </div>
-                      </div>
-                    ))
-                  : (
-                    <>
-                      {tips.map((tip) => (
-                        <CarouselTipCard key={tip.id} tip={tip} onDeepDive={handleDeepDive} />
-                      ))}
-                    </>
-                  )
-                }
-              </div>
-            </div>
-          )}
+              {c}
+            </button>
+          ))}
+        </div>
+
+        <p className="mb-4 text-sm text-zinc-500">{filtered.length} plant{filtered.length === 1 ? '' : 's'}</p>
+
+        {error ? (
+          <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center py-16 text-center text-zinc-500">
+            <IoLeaf className="mb-2 text-3xl text-emerald-300" />
+            No plants found.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {filtered.map((p) => (
+              <PlantCard key={p.id} plant={p} inGarden={gardenByPlant.has(p.id)} onOpen={() => setSelected(p)} />
+            ))}
+          </div>
+        )}
+
+        {/* General tips (kept as a secondary section) */}
+        <section className="mt-16">
+          <h2 className="text-xl font-bold tracking-tight mb-1">General gardening tips</h2>
+          <p className="text-sm text-[#47464a] mb-4">Short tips for any plant, by topic.</p>
+          <AllTipsGrid onDeepDive={handleDeepDive} />
         </section>
-
-        {/* Section divider */}
-        <div className="border-t border-[#c8c5ca]/30 mt-16" />
-
-        {/* ── ALL TIPS GRID SECTION ─────────────────────────── */}
-        <AllTipsGrid onDeepDive={handleDeepDive} />
-
       </main>
 
-      {/* Footer */}
-      <footer className="bg-[#fbf8ff] border-t border-[#c8c5ca] py-6 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <IoLeaf className="text-[#1b6b51]" />
-            <span className="text-lg font-bold text-black dark:text-white">PlantAid</span>
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setSelected(null)} />
+          <div className="relative w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#fbf8ff] p-5 sm:p-7 shadow-2xl">
+            <div className="mb-4 flex items-start gap-3">
+              <img
+                src={selected.imageUrl || FALLBACK_IMG}
+                alt={selected.name}
+                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMG; }}
+                className="h-16 w-16 flex-shrink-0 rounded-2xl object-cover bg-emerald-50"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">{selected.category}</p>
+                <h3 className="text-xl font-bold leading-tight">{selected.name}</h3>
+                <p className="text-sm italic text-zinc-400">{selected.scientificName}</p>
+              </div>
+              <button onClick={() => setSelected(null)} aria-label="Close" className="rounded-full p-2 hover:bg-zinc-100">
+                <MdClose className="text-xl" />
+              </button>
+            </div>
+            <PlantProblemPanel
+              key={selected.id}
+              plant={selected}
+              userId={userId}
+              userPlantId={selectedGarden?.id ?? null}
+              onAddToGarden={userId ? handleAddToGarden : undefined}
+            />
           </div>
-          <div className="flex gap-5">
-            <a className="text-sm text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#signup">Sign up</a>
-            <a className="text-sm text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#privacy">Privacy Policy</a>
-            <a className="text-sm text-[#47464a] hover:text-[#1b6b51] transition-colors" href="#help">Help Center</a>
-          </div>
-          <p className="text-sm text-[#1b6b51]">© {new Date().getFullYear()} PlantAid. Botanical Precision.</p>
         </div>
-      </footer>
-
-      {/* ── DEEP DIVE MODAL ───────────────────────────────── */}
-      {selectedTip && (
-        <DeepDiveModal tip={selectedTip} onClose={handleCloseModal} />
       )}
 
+      {selectedTip && <DeepDiveModal tip={selectedTip} onClose={() => setSelectedTip(null)} />}
     </div>
   );
 }
