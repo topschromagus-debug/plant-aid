@@ -120,10 +120,20 @@ export function createAdminStore(db = getAdminDb()) {
       const snap = await db.collection('users').doc(uid).collection('devices').get();
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     },
+    async getDeviceByToken(uid, token) {
+      const d = await db.collection('users').doc(uid).collection('devices').doc(docId(token)).get();
+      return d.exists ? { id: d.id, ...d.data() } : null;
+    },
+    /** One record per token (no duplicates). registeredAt is set once; lastRegisteredAt/lastSeenAt on every call. */
     async registerDevice(uid, token, meta = {}, max = 10) {
       const col = db.collection('users').doc(uid).collection('devices');
       const id = docId(token);
-      await col.doc(id).set({ token, ...meta, lastSeenAt: Timestamp.now(), createdAt: FieldValue.serverTimestamp() }, { merge: true });
+      const ref = col.doc(id);
+      const existing = await ref.get();
+      const now = Timestamp.now();
+      const base = { token, deviceId: id, ...meta, status: 'active', lastRegisteredAt: now, lastSeenAt: now };
+      if (existing.exists) await ref.set(base, { merge: true });
+      else await ref.set({ ...base, registeredAt: now, createdAt: now });
       const all = await col.get();
       if (all.size > max) {
         const oldest = all.docs
@@ -134,6 +144,31 @@ export function createAdminStore(db = getAdminDb()) {
         await Promise.all(oldest.map((d) => d.ref.delete()));
       }
       return id;
+    },
+    // ── push tests (users/{uid}/pushTests, written only by the server) ──
+    async createPushTest(uid, id, data) {
+      await db.collection('users').doc(uid).collection('pushTests').doc(id).create({ ...data, userId: uid, requestedAt: Timestamp.now() });
+    },
+    async getPushTest(uid, id) {
+      const d = await db.collection('users').doc(uid).collection('pushTests').doc(id).get();
+      return d.exists ? { id: d.id, ...d.data() } : null;
+    },
+    async updatePushTest(uid, id, patch) {
+      await db.collection('users').doc(uid).collection('pushTests').doc(id).set(patch, { merge: true });
+    },
+    /** Atomically take a scheduled test so two executions can never both send it. */
+    async claimPushTest(uid, id) {
+      const ref = db.collection('users').doc(uid).collection('pushTests').doc(id);
+      return db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (!s.exists || s.data().status !== 'scheduled') return false;
+        tx.update(ref, { status: 'submitting' });
+        return true;
+      });
+    },
+    async getLatestPushTest(uid) {
+      const snap = await db.collection('users').doc(uid).collection('pushTests').orderBy('requestedAt', 'desc').limit(1).get();
+      return snap.empty ? null : snapData(snap.docs[0]);
     },
     async removeDevice(uid, deviceId) {
       await db.collection('users').doc(uid).collection('devices').doc(deviceId).delete();
@@ -180,13 +215,13 @@ export function createAdminStore(db = getAdminDb()) {
 export function createFcmSender(messaging = getAdminMessaging()) {
   return {
     /** @returns {Promise<Array<{token:string, ok:boolean, code?:string}>>} */
-    async send(tokens, { title, body, url, tag, kind, notificationId, silent }) {
+    async send(tokens, { title, body, url, tag, kind, notificationId, silent, testId }) {
       if (!tokens.length) return [];
       const res = await messaging.sendEachForMulticast({
         tokens,
         // data-only: our service worker shows the notification, so it looks the same
         // whether the page is open, in the background or closed.
-        data: { title, body, url: url || '/dashboard', tag: tag || notificationId || kind || 'plantaid', kind: kind || '', notificationId: notificationId || '', silent: silent ? '1' : '' },
+        data: { title, body, url: url || '/dashboard', tag: tag || notificationId || kind || 'plantaid', kind: kind || '', notificationId: notificationId || '', silent: silent ? '1' : '', testId: testId || '' },
         webpush: { headers: { Urgency: 'high', TTL: '86400' } },
       });
       return res.responses.map((r, i) => ({ token: tokens[i], ok: r.success, code: r.error?.code }));

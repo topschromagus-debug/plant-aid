@@ -33,6 +33,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow write: if false;
       }
+
+      // Push test records (delivery stages): readable by the owner, written only by the server.
+      match /pushTests/{testId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
     }
 
     // ── per-user documents ──────────────────────────────────

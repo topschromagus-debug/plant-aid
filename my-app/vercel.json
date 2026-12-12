@@ -5,7 +5,8 @@
   "functions": {
     "api/gemini.js": { "maxDuration": 60 },
     "api/plantid.js": { "maxDuration": 30 },
-    "api/cron/tick.js": { "maxDuration": 60 }
+    "api/cron/tick.js": { "maxDuration": 60 },
+    "api/push.js": { "maxDuration": 60 }
   },
   "crons": [
     { "path": "/api/cron/tick", "schedule": "0 22 * * *" }

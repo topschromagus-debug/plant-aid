@@ -144,6 +144,7 @@ test('weather proxy: provider failure is not cached and reports a clean error', 
 // ── push endpoint ────────────────────────────────────────────
 
 const TOKEN = 'f'.repeat(30) + ':' + 'A'.repeat(120);
+const TOKEN_B = 'e'.repeat(30) + ':' + 'B'.repeat(120);
 
 test('push: registering a token is bound to the verified user; bad tokens and bad actions are rejected', async () => {
   const store = createFakeStore();
@@ -159,16 +160,28 @@ test('push: registering a token is bound to the verified user; bad tokens and ba
   assert.equal((await call(push, { token: null, body: { action: 'register', token: TOKEN }, deps: { store } })).status, 401);
 });
 
-test('push: test notification reports what really happened; notify only for plants the user owns', async () => {
-  const store = createFakeStore({ users: [{ uid: 'uid-1', settings: {} }], devices: { 'uid-1': [{ id: 'd1', token: 'tokA' }] }, plants: [{ id: 'mine', userId: 'uid-1', nickname: 'Rose' }, { id: 'theirs', userId: 'other', nickname: 'Fern' }] });
+test('push: immediate test goes only to the caller own registered device and reports what really happened; notify only for plants the user owns', async () => {
+  const store = createFakeStore({ users: [{ uid: 'uid-1', settings: {} }], devices: { 'uid-1': [{ id: 'd1', token: TOKEN }, { id: 'd2', token: TOKEN_B }] }, plants: [{ id: 'mine', userId: 'uid-1', nickname: 'Rose' }, { id: 'theirs', userId: 'other', nickname: 'Fern' }] });
   store.getPlantOwner = async (id) => store.state.plants.find((p) => p.id === id) || null;
   const fake = createFakePush();
-  const t = await call(push, { body: { action: 'test' }, deps: { store, push: fake } });
-  assert.deepEqual({ ok: t.json().ok, status: t.json().status }, { ok: true, status: 'accepted_by_fcm' });
+  const t = await call(push, { body: { action: 'test', token: TOKEN }, deps: { store, push: fake } });
+  assert.equal(t.status, 200);
+  assert.equal(t.json().ok, true);
+  assert.equal(t.json().test.status, 'accepted_by_fcm');
+  assert.equal(fake.sent.length, 1);
+  assert.deepEqual(fake.sent[0].tokens, [TOKEN]); // never the account's other devices
+  assert.equal(fake.sent[0].message.title, 'PlantAid Test Notification'); // server-controlled copy
+  assert.ok(!JSON.stringify(t.json()).includes(TOKEN), 'no FCM token in the response');
+  const cool = await call(push, { body: { action: 'test', token: TOKEN }, deps: { store, push: fake } });
+  assert.equal(cool.status, 429); // cooldown stops spam
   assert.equal(fake.sent.length, 1);
 
-  const none = createFakeStore({ users: [{ uid: 'uid-1', settings: {} }] });
-  assert.equal((await call(push, { body: { action: 'test' }, deps: { store: none, push: fake } })).json().reason, 'no_devices');
+  const fresh = createFakeStore({ users: [{ uid: 'uid-1', settings: {} }], devices: { 'uid-1': [{ id: 'd1', token: TOKEN }] } });
+  const other = await call(push, { body: { action: 'test', token: TOKEN_B }, deps: { store: fresh, push: fake } }); // someone else's / unknown token
+  assert.equal(other.status, 409);
+  assert.equal(fake.sent.length, 1);
+  const noToken = await call(push, { body: { action: 'test' }, deps: { store: fresh, push: fake } });
+  assert.equal(noToken.status, 400);
 
   const n1 = await call(push, { body: { action: 'notify', kind: 'plant_health', plantId: 'theirs', symptom: 'yellowing' }, deps: { store, push: fake } });
   assert.equal(n1.status, 403);

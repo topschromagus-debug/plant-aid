@@ -80,7 +80,7 @@ async function weatherForCell(ctx, cell) {
 
 // ── notifications ───────────────────────────────────────────
 
-async function dispatchPush(ctx, uid, settings, notif) {
+async function dispatchPush(ctx, uid, settings, notif, opts = {}) {
   const { store, push } = ctx;
   const { id, doc } = notif;
   if (!prefAllows(settings, doc.kind)) {
@@ -92,6 +92,7 @@ async function dispatchPush(ctx, uid, settings, notif) {
     devices = await store.getDevices(uid);
     ctx.deviceCache.set(uid, devices);
   }
+  if (opts.tokens) devices = devices.filter((d) => opts.tokens.includes(d.token)); // e.g. the single device being tested
   if (!devices.length) {
     await store.updateNotification(id, { pushStatus: 'no_devices' });
     return 'no_devices';
@@ -99,11 +100,12 @@ async function dispatchPush(ctx, uid, settings, notif) {
   const attempts = (doc.pushAttempts || 0) + 1;
   let results;
   try {
-    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false });
+    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false, testId: opts.testId });
   } catch (err) {
     ctx.log('fcm send failed', err?.code || err?.message);
     results = devices.map((d) => ({ token: d.token, ok: false, code: err?.code || 'messaging/server-unavailable' }));
   }
+  ctx.lastFcmResults = results;
   let accepted = 0;
   let transient = 0;
   for (const r of results) {

@@ -13,6 +13,7 @@ export function createFakeStore({ users = [], plants = [], tasks = [], devices =
     adjustments: new Map(),
     devices: clone(devices), // uid -> [{id, token}]
     weatherCache: clone(weatherCache),
+    pushTests: {}, // uid -> Map(id -> record)
     lock: null,
     runs: [],
     calls: { getWeatherCache: 0 },
@@ -61,6 +62,33 @@ export function createFakeStore({ users = [], plants = [], tasks = [], devices =
       return [...s.notifications.entries()].filter(([, d]) => d.pushStatus === 'pending').map(([id, d]) => ({ id, ...clone(d) }));
     },
     async getDevices(uid) { return clone(s.devices[uid] || []); },
+    async getDeviceByToken(uid, token) { return clone((s.devices[uid] || []).find((d) => d.token === token) || null); },
+    async registerDevice(uid, token, meta = {}) {
+      const list = (s.devices[uid] = s.devices[uid] || []);
+      const found = list.find((d) => d.token === token);
+      if (found) Object.assign(found, meta, { lastRegisteredAt: new Date() });
+      else list.push({ id: `dev${list.length + 1}`, token, ...meta, status: 'active', registeredAt: new Date(), lastRegisteredAt: new Date() });
+      return (found || list[list.length - 1]).id;
+    },
+    async removeDeviceByToken(uid, token) { s.devices[uid] = (s.devices[uid] || []).filter((d) => d.token !== token); },
+    async createPushTest(uid, id, data) {
+      const m = (s.pushTests[uid] = s.pushTests[uid] || new Map());
+      if (m.has(id)) throw new Error('exists');
+      m.set(id, { ...clone(data), userId: uid, requestedAt: new Date(data.requestedAt || Date.now()) });
+    },
+    async getPushTest(uid, id) { const t = s.pushTests[uid]?.get(id); return t ? { id, ...clone(t) } : null; },
+    async updatePushTest(uid, id, patch) { Object.assign(s.pushTests[uid].get(id), patch); },
+    async claimPushTest(uid, id) {
+      const t = s.pushTests[uid]?.get(id);
+      if (!t || t.status !== 'scheduled') return false;
+      t.status = 'submitting';
+      return true;
+    },
+    async getLatestPushTest(uid) {
+      const all = [...(s.pushTests[uid]?.entries() || [])].map(([id, t]) => ({ id, ...clone(t) }));
+      all.sort((a, b) => b.requestedAt - a.requestedAt);
+      return all[0] || null;
+    },
     async removeDevice(uid, id) { s.devices[uid] = (s.devices[uid] || []).filter((d) => d.id !== id); },
     async getUserSettings(uid) { return clone(s.users.find((u) => u.uid === uid)?.settings || {}); },
     async acquireLock(now, ttl) {

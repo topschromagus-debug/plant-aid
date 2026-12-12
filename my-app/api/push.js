@@ -1,25 +1,50 @@
-// POST /api/push — device registration and user-triggered notifications.
+// POST /api/push — device registration, push tests and plant-health notifications.
 //
-//   { action: 'register',   token, platform }   save this device's FCM token for the signed-in user
-//   { action: 'unregister', token }             remove it (called on logout / when push is turned off)
-//   { action: 'test' }                          send a test push to the user's registered devices
+//   { action: 'register',   token, platform }        save this device's FCM token for the signed-in user
+//   { action: 'unregister', token }                  remove it (logout / push turned off)
+//   { action: 'status',     token? }                 real server + device + last-test status for diagnostics
+//   { action: 'test',       token }                  send a real test push to THIS device
+//   { action: 'test_delayed', token, delaySeconds }  schedule a test for later (runs server-side, app may be closed)
+//   { action: 'confirm',    testId, event }          record what the user/app observed about a test
 //   { action: 'notify', kind: 'plant_health', plantId, symptom, scanId }
 //
-// Tokens are written only here, with the Admin SDK, after the Firebase ID
-// token has been verified, so a user can never attach a token to someone
-// else's account. Firestore rules deny all client writes to devices.
+// Security: every action needs a verified Firebase ID token. Tokens are written only here (Admin SDK);
+// Firestore rules deny all client writes to devices and pushTests. A test can only target a token that
+// is registered to the CALLER (it is looked up under the caller's own uid), the content is fixed on the
+// server, and requests are rate-limited with a per-account cooldown. No FCM token is ever returned.
 
 import { requireUser, readJson, send, methodGuard } from './_lib/http.js';
 import { AdminConfigError } from './_lib/firebaseAdmin.js';
 import { createAdminStore, createFcmSender } from './_lib/store.js';
-import { makeSendContext, makeNotification, emit, dispatchPush } from './_lib/tick.js';
+import { makeSendContext, makeNotification, emit } from './_lib/tick.js';
+import { describeUserAgent } from './_lib/device.js';
+import {
+  allowedDelays, COOLDOWN_MS, cooldownReason, dispatchTest, expireIfStale, newTestId, publicTest,
+} from './_lib/pushTests.js';
 import { messageForHealth } from '../src/algorithms/notificationPolicy.js';
 
 const TOKEN_RE = /^[A-Za-z0-9_:\-.]{80,4096}$/;
+const CONFIRM_EVENTS = {
+  received: 'receivedAt', // the app itself saw the push arrive (foreground relay)
+  opened: 'openedAt', // the user tapped the notification
+  confirmed: 'confirmedAt', // the user says it appeared
+  not_received: 'notReceivedAt', // the user says it did not
+};
+const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function defaultWaitUntil(promise) {
+  try {
+    const { waitUntil } = await import('@vercel/functions');
+    waitUntil(promise);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export default async function handler(req, res, deps = {}) {
   if (!methodGuard(req, res, ['POST'])) return;
-  const uid = await requireUser(req, res, { limit: 20, bucket: 'push' });
+  const uid = await requireUser(req, res, { limit: 30, bucket: 'push' });
   if (!uid) return;
 
   let body;
@@ -29,37 +54,105 @@ export default async function handler(req, res, deps = {}) {
     return send(res, 400, { error: 'invalid_json' });
   }
 
+  const now = deps.now ? deps.now() : new Date();
+  const validToken = typeof body.token === 'string' && TOKEN_RE.test(body.token);
+
   try {
     const store = deps.store || createAdminStore();
 
     switch (body.action) {
       case 'register': {
-        if (typeof body.token !== 'string' || !TOKEN_RE.test(body.token)) return send(res, 400, { error: 'invalid_token' });
+        if (!validToken) return send(res, 400, { error: 'invalid_token' });
+        const { browser, os } = describeUserAgent(req.headers['user-agent']);
         const id = await store.registerDevice(uid, body.token, {
           platform: String(body.platform || '').slice(0, 40),
+          browser,
+          os,
           ua: String(req.headers['user-agent'] || '').slice(0, 200),
         });
         return send(res, 200, { ok: true, deviceId: id });
       }
+
       case 'unregister': {
-        if (typeof body.token !== 'string' || !TOKEN_RE.test(body.token)) return send(res, 400, { error: 'invalid_token' });
+        if (!validToken) return send(res, 400, { error: 'invalid_token' });
         await store.removeDeviceByToken(uid, body.token);
         return send(res, 200, { ok: true });
       }
-      case 'test': {
+
+      case 'status': {
+        // Reaching the Admin SDK proves the server credentials work; the FCM sender proves messaging is configured.
+        let fcmReady = true;
+        try { (deps.push || createFcmSender()); } catch (e) { if (e instanceof AdminConfigError) fcmReady = false; else throw e; }
+        const devices = await store.getDevices(uid);
+        const device = validToken ? await store.getDeviceByToken(uid, body.token) : null;
+        let latest = await store.getLatestPushTest(uid);
+        latest = await expireIfStale(store, uid, latest, now);
+        return send(res, 200, {
+          ok: true,
+          service: 'available',
+          fcmReady,
+          deviceCount: devices.length,
+          deviceRegistered: Boolean(device),
+          device: device ? {
+            status: device.status || 'active', platform: device.platform || null, browser: device.browser || null, os: device.os || null,
+            registeredAt: device.registeredAt?.toDate?.().toISOString?.() ?? null,
+            lastRegisteredAt: device.lastRegisteredAt?.toDate?.().toISOString?.() ?? null,
+          } : null,
+          delays: allowedDelays(deps.env || process.env),
+          cooldownMs: COOLDOWN_MS,
+          lastTest: publicTest(latest),
+        });
+      }
+
+      case 'test':
+      case 'test_delayed': {
+        if (!validToken) return send(res, 400, { error: 'token_required' });
+        const device = await store.getDeviceByToken(uid, body.token); // looked up under the caller's own uid
+        if (!device) return send(res, 409, { error: 'device_not_registered' });
+
+        const delayed = body.action === 'test_delayed';
+        const delays = allowedDelays(deps.env || process.env);
+        const delaySeconds = Number(body.delaySeconds);
+        if (delayed && !delays.includes(delaySeconds)) return send(res, 400, { error: 'invalid_delay', allowed: delays });
+
+        const latest = await expireIfStale(store, uid, await store.getLatestPushTest(uid), now);
+        const wait = cooldownReason(latest, now);
+        if (wait) return send(res, 429, wait);
+
         const push = deps.push || createFcmSender();
         const settings = await store.getUserSettings(uid);
-        const devices = await store.getDevices(uid);
-        if (!devices.length) return send(res, 200, { ok: false, reason: 'no_devices' });
-        const ctx = makeSendContext(store, push);
-        const notif = makeNotification({
-          uid, kind: 'test', ref: uid, slot: String(Date.now()),
-          title: 'PlantAid test notification', body: 'If you can read this on your device, push notifications are working.', url: '/settings',
-        });
-        await store.createNotificationOnce(notif);
-        const status = await dispatchPush(ctx, uid, settings, notif);
-        return send(res, 200, { ok: status === 'accepted_by_fcm', status, devices: devices.length });
+        const id = newTestId(now);
+        const base = { kind: delayed ? 'delayed' : 'immediate', deviceId: device.id, delaySeconds: delayed ? delaySeconds : null };
+
+        if (!delayed) {
+          await store.createPushTest(uid, id, { ...base, status: 'requested' });
+          const test = await dispatchTest({ store, push, uid, settings, test: { id, ...base }, device, now });
+          return send(res, 200, { ok: test.status === 'accepted_by_fcm', test: publicTest({ ...(await store.getPushTest(uid, id)), ...test }) });
+        }
+
+        const dueAt = new Date(now.getTime() + delaySeconds * 1000);
+        await store.createPushTest(uid, id, { ...base, status: 'scheduled', dueAt });
+        const run = async () => {
+          await (deps.sleep || sleepReal)(Math.max(0, dueAt.getTime() - (deps.now ? deps.now() : new Date()).getTime()));
+          // Only the first execution may send; a duplicate or late one finds the test already taken.
+          if (!(await store.claimPushTest(uid, id))) return;
+          await dispatchTest({ store, push, uid, settings, test: { id, ...base, dueAt }, device });
+        };
+        // The function keeps running after the response (waitUntil), so closing the app does not cancel it.
+        const kept = deps.waitUntil ? (deps.waitUntil(run().catch(() => {})), true) : await defaultWaitUntil(run().catch(() => {}));
+        if (!kept) await run().catch(() => {}); // no waitUntil available: finish before responding rather than silently drop it
+        return send(res, 202, { ok: true, test: publicTest(await store.getPushTest(uid, id)) });
       }
+
+      case 'confirm': {
+        const field = CONFIRM_EVENTS[body.event];
+        if (typeof body.testId !== 'string' || !/^t[a-z0-9]{4,30}$/.test(body.testId) || !field) return send(res, 400, { error: 'invalid_request' });
+        const test = await store.getPushTest(uid, body.testId); // scoped to the caller's own tests
+        if (!test) return send(res, 404, { error: 'not_found' });
+        if (!test[field]) await store.updatePushTest(uid, body.testId, { [field]: now });
+        return send(res, 200, { ok: true });
+      }
+
       case 'notify': {
         if (body.kind !== 'plant_health') return send(res, 400, { error: 'invalid_kind' });
         const plant = typeof body.plantId === 'string' ? await store.getPlantOwner(body.plantId) : null;
@@ -75,6 +168,7 @@ export default async function handler(req, res, deps = {}) {
         const created = await emit(ctx, uid, settings, notif);
         return send(res, 200, { ok: true, created });
       }
+
       default:
         return send(res, 400, { error: 'invalid_action' });
     }
