@@ -61,7 +61,7 @@ export default function AnnotatedImage({ images = [], issues = [] }) {
 
       <div className="overflow-hidden rounded-2xl bg-zinc-100 dark:bg-zinc-800">
         <div className="relative mx-auto w-fit max-w-full" style={zoomStyle}>
-          <img src={images[imageIndex]} alt="Your scanned plant" className="block h-auto max-h-[70vh] max-w-full" />
+          <img src={images[imageIndex]} alt="Your scanned plant" className="block h-auto max-h-[70dvh] max-w-full" />
           {show && (
             <div className="absolute inset-0">
               {located.map((i) => (

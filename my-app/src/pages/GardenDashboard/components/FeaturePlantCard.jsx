@@ -23,7 +23,7 @@ export function PlantListModal({ plants, onSelect, onClose }) {
      
     >
       <div className="absolute inset-0" onClick={onClose} />
-      <div className="relative w-full max-w-md max-h-[80vh] overflow-hidden bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-700 shadow-2xl z-10 flex flex-col">
+      <div className="relative w-full max-w-md max-h-[80dvh] overflow-hidden bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-700 shadow-2xl z-10 flex flex-col">
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
           <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">

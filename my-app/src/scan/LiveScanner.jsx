@@ -9,8 +9,8 @@ import {
 import { computePlacement, resolveFit, cropRect, overlayBoxStyle, visibleAspectChanged } from '../algorithms/viewport';
 import { createFrameAnalyzer } from './frameAnalyzer';
 import { openCamera, listVideoInputs, isMirroredTrack, classifyCameraError } from './camera';
-import { guideTone, analysisMatches, TONE_CLASSES, TONE_PILL } from './scanUi';
-import { PurposePicker, ShapePicker, ViewModePicker, AnglePicker, SectionTitle } from './ScanSettings';
+import { guideTone, analysisMatches, captureGate, TONE_CLASSES, TONE_PILL } from './scanUi';
+import { PurposePicker, ShapePicker, ViewModePicker, AnglePicker, SectionTitle, ShapeIcon } from './ScanSettings';
 import CameraError from './CameraError';
 
 const ANALYSIS_DIM = 256;          // long edge of the frame sent for analysis
@@ -40,10 +40,13 @@ const IS_MOBILE = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/
  *  - multi                    collect several photos (3–9, or the large-plant sequence)
  *  - initialProfile / initialPurpose
  *  - viewMode / onViewModeChange   'auto' | 'fit' | 'fill' (optional; persisted by the parent)
+ *  - onProfileChange(id)           the user picked a plant shape (parent may remember it)
+ *  - title                         e.g. 'Quick Capture' (replaces the purpose in the header chip)
+ *  - busy                          an analysis is running: capture is disabled (no duplicate requests)
  */
 export default function LiveScanner({
   onComplete, onClose, onFallback, multi = false, initialProfile = 'auto', initialPurpose = 'identify',
-  viewMode: viewModeProp, onViewModeChange,
+  viewMode: viewModeProp, onViewModeChange, onProfileChange, title = null, busy = false,
 }) {
   const [profileId, setProfileId] = useState(initialProfile);
   const [purposeId, setPurposeId] = useState(initialPurpose);
@@ -63,6 +66,7 @@ export default function LiveScanner({
   const [mirrored, setMirrored] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [immersive, setImmersive] = useState(false);
+  const [nudge, setNudge] = useState(null);
 
   const rootRef = useRef(null);
   const stageRef = useRef(null);
@@ -79,6 +83,8 @@ export default function LiveScanner({
   const placementRef = useRef(null);
   const optsRef = useRef({ facing: 'environment', deviceId: null });
   const batchRef = useRef([]);
+  const nudgeTimerRef = useRef(null);
+  const capturingRef = useRef(false);
   const aliveRef = useRef(true);
 
   useEffect(() => { settingsRef.current = { profileId, purposeId }; }, [profileId, purposeId]);
@@ -253,6 +259,7 @@ export default function LiveScanner({
     return () => {
       aliveRef.current = false;
       clearTimeout(startTimer);
+      clearTimeout(nudgeTimerRef.current);
       stopStream();
       workerRef.current?.terminate();
       workerRef.current = null;
@@ -311,7 +318,8 @@ export default function LiveScanner({
   const capture = useCallback(() => {
     const video = videoRef.current;
     const pl = placementRef.current;
-    if (!video?.videoWidth || !pl) return;
+    if (!video?.videoWidth || !pl || capturingRef.current) return;
+    capturingRef.current = true; // one capture at a time
     const c = cropRect(pl.visible, { w: video.videoWidth, h: video.videoHeight });
     const scale = Math.min(1, CAPTURE_DIM / Math.max(c.w, c.h));
     const canvas = document.createElement('canvas');
@@ -319,6 +327,7 @@ export default function LiveScanner({
     canvas.height = Math.round(c.h * scale);
     canvas.getContext('2d').drawImage(video, c.x, c.y, c.w, c.h, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => {
+      capturingRef.current = false;
       if (!blob) return;
       const file = new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
       if (multi) {
@@ -337,6 +346,7 @@ export default function LiveScanner({
   const removeFromBatch = (i) => setBatch((prev) => { URL.revokeObjectURL(prev[i]?.url); return prev.filter((_, idx) => idx !== i); });
   const close = () => { stopStream(); onClose?.(); };
   const upload = () => { stopStream(); (onFallback || onClose)?.(); };
+  const pickShape = (id) => { setProfileId(id); onProfileChange?.(id); };
   const pickPurpose = (id) => { setPurposeId(id); if (id === 'closeup') setProfileId('leaf'); };
 
   // ── derived UI ───────────────────────────────────────────
@@ -345,7 +355,15 @@ export default function LiveScanner({
   const fb = matches ? analysis?.feedback : null;
   const tone = guideTone(matches ? analysis : null);
   const ready = !!fb?.ready;
-  const message = live ? (fb?.message || 'Looking for your plant…') : '';
+  const gate = captureGate({ live, feedback: fb, busy });
+  const message = live ? (nudge || fb?.message || 'Looking for your plant…') : '';
+  const tryCapture = () => {
+    if (gate.enabled) { capture(); return; }
+    if (!live || busy) return;
+    setNudge(`Not ready yet: ${gate.reason}`);
+    clearTimeout(nudgeTimerRef.current);
+    nudgeTimerRef.current = setTimeout(() => setNudge(null), 2500);
+  };
   const guide = useMemo(() => {
     if (!crop) return null;
     return matches ? analysis.guide : guideRect(profileId, crop.w, crop.h);
@@ -427,20 +445,20 @@ export default function LiveScanner({
             className="mx-auto flex min-h-[44px] min-w-0 max-w-[70%] items-center gap-1.5 rounded-full bg-black/55 px-4 text-sm font-semibold text-white backdrop-blur hover:bg-black/75 xl:hidden"
           >
             <MdTune className="shrink-0 text-lg" aria-hidden="true" />
-            <span className="truncate">{SCAN_PURPOSES[purposeId].label} · {profile.label}</span>
+            <span className="truncate">{title || SCAN_PURPOSES[purposeId].label} · {profile.label}</span>
             <MdKeyboardArrowDown className="shrink-0" aria-hidden="true" />
           </button>
 
           {/* desktop: plain title (settings live in the side panel) */}
           <div className="mx-auto hidden min-w-0 text-center xl:block">
-            <p className="truncate text-sm font-semibold drop-shadow">{SCAN_PURPOSES[purposeId].label} · {profile.label}</p>
+            <p className="truncate text-sm font-semibold drop-shadow">{title ? `${title} · ` : ''}{SCAN_PURPOSES[purposeId].label} · {profile.label}</p>
           </div>
 
           <div className="flex items-center gap-2">
             {live && canSwitch && (
               <button type="button" onClick={switchCamera} aria-label="Switch camera" className={iconBtn}><MdFlipCameraAndroid className="text-xl" /></button>
             )}
-            <button type="button" onClick={toggleImmersive} aria-pressed={immersive} aria-label={immersive ? 'Exit fullscreen' : 'Fullscreen'} className={`${iconBtn} hidden xl:flex`}>
+            <button type="button" onClick={toggleImmersive} aria-pressed={immersive} aria-label={immersive ? 'Exit fullscreen' : 'Fullscreen'} className={`${iconBtn} ${canFullscreen ? 'flex' : 'hidden xl:flex'}`}>
               {immersive ? <MdFullscreenExit className="text-xl" /> : <MdFullscreen className="text-xl" />}
             </button>
           </div>
@@ -504,10 +522,12 @@ export default function LiveScanner({
               <button
                 type="button"
                 data-testid="capture"
-                onClick={capture}
-                disabled={!live || (multi && batch.length >= MAX_BATCH)}
-                aria-label={multi ? 'Take photo and add to the set' : 'Take photo'}
-                className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border-4 bg-white transition active:scale-90 disabled:opacity-40 ${tone === 'success' ? 'border-emerald-400' : tone === 'error' ? 'border-red-400' : tone === 'warning' ? 'border-amber-300' : 'border-white/70'}`}
+                data-ready={gate.enabled ? 'true' : 'false'}
+                onClick={tryCapture}
+                disabled={!live || busy || (multi && batch.length >= MAX_BATCH)}
+                aria-disabled={!gate.enabled}
+                aria-label={gate.enabled ? (multi ? 'Take photo and add to the set' : 'Take photo') : `Capture unavailable. ${gate.reason ?? ''}`}
+                className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border-4 bg-white transition active:scale-90 disabled:opacity-40 ${gate.enabled ? '' : 'opacity-50'} ${tone === 'success' ? 'border-emerald-400' : tone === 'error' ? 'border-red-400' : tone === 'warning' ? 'border-amber-300' : 'border-white/70'}`}
               >
                 <MdPhotoCamera className={`text-[32px] ${ready ? 'text-emerald-600' : 'text-zinc-700'}`} aria-hidden="true" />
               </button>
@@ -517,7 +537,10 @@ export default function LiveScanner({
                   <MdCheckCircle aria-hidden="true" /> {batch.length < minNeeded ? `${minNeeded - batch.length} more` : `Use ${batch.length}`}
                 </button>
               ) : (
-                <span className="min-w-[48px]" aria-hidden="true" />
+                <button type="button" onClick={() => setSheet(true)} aria-label={`Plant shape: ${profile.label}. Change`} className="flex min-h-[48px] min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl bg-black/55 px-2 py-1.5 text-[11px] font-semibold text-white backdrop-blur hover:bg-black/75 xl:hidden">
+                  <ShapeIcon id={profileId} className="h-6 w-6" />
+                  Shape
+                </button>
               )}
             </div>
           </div>
@@ -530,7 +553,7 @@ export default function LiveScanner({
           <section><SectionTitle>Scan purpose</SectionTitle><PurposePicker value={purposeId} onChange={pickPurpose} /></section>
           <section>
             <SectionTitle>Plant shape</SectionTitle>
-            <ShapePicker value={profileId} onChange={setProfileId} />
+            <ShapePicker value={profileId} onChange={pickShape} />
             <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{profile.positioning}</p>
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               Target: the plant fills {th.minF}–{th.maxF}% of the guide. Centre tolerance {Math.round(th.alignTolerance * 100)}%. {th.requireWholePlant ? 'The whole plant must be visible.' : 'Part of the plant may leave the frame.'}
@@ -572,7 +595,7 @@ export default function LiveScanner({
             <section><SectionTitle>Scan purpose</SectionTitle><PurposePicker value={purposeId} onChange={pickPurpose} /></section>
             <section>
               <SectionTitle>Plant shape</SectionTitle>
-              <ShapePicker value={profileId} onChange={setProfileId} />
+              <ShapePicker value={profileId} onChange={pickShape} />
               <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{profile.positioning}</p>
             </section>
             <section><SectionTitle>Camera view</SectionTitle><ViewModePicker mode={viewMode} onMode={setViewMode} immersive={immersive} onToggleImmersive={() => { toggleImmersive(); setSheet(false); }} /></section>

@@ -95,7 +95,7 @@ export default function AddReminderModal({ userId, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm">
       <div
-        className="w-full max-w-md bg-white dark:bg-[#1a1a1a] rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[92vh] sm:max-h-[85vh] overflow-y-auto pb-safe-bottom"
+        className="w-full max-w-md bg-white dark:bg-[#1a1a1a] rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[92dvh] sm:max-h-[85dvh] overflow-y-auto pb-safe-bottom"
         style={{ animation: 'fadeUp 0.2s ease-out' }}
       >
         {/* Modal Header */}

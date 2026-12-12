@@ -15,9 +15,12 @@ import {
 // React Icons
 import {
   MdCalendarMonth,MdErrorOutline,MdNotificationsActive,} from 'react-icons/md';
+import Pagination from '../../PlantDirectory/components/Pagination';
 import { IoLeaf } from 'react-icons/io5';
 import { MobileNav, TaskHeader,ActivePrescriptions,StatBar,TaskItem,TaskModal,Toast } from '../components/index';
 
+
+const PAGE_SIZE = 8;
 
 export default function PlantAidTaskManager() {
   const navigate        = useNavigate();
@@ -34,6 +37,7 @@ export default function PlantAidTaskManager() {
   const [modalOpen, setModalOpen] = useState(false);
   const [saving,    setSaving]    = useState(false);
   const [filter,    setFilter]    = useState('all'); // all | pending | completed
+  const [page,      setPage]      = useState(1);
 
   // ── Toast ────────────────────────────────────────────────
   const [toast,    setToast]    = useState({ visible: false, message: '', type: 'success' });
@@ -123,6 +127,16 @@ export default function PlantAidTaskManager() {
     return true;
   });
 
+  // Clamp page (e.g. after deleting the last item on the final page)
+  const totalPages  = Math.max(1, Math.ceil(filteredTasks.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedTasks  = filteredTasks.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const handlePageChange = (n) => {
+    setPage(n);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const displayName = userProfile?.name || currentUser?.displayName || 'User';
   const photoURL    = userProfile?.photoURL || currentUser?.photoURL || null;
   const initials    = displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
@@ -203,7 +217,7 @@ export default function PlantAidTaskManager() {
             ].map((f) => (
               <button
                 key={f.key}
-                onClick={() => setFilter(f.key)}
+                onClick={() => { setFilter(f.key); setPage(1); }}
                 className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                   filter === f.key
                     ? 'bg-black text-white'
@@ -230,7 +244,7 @@ export default function PlantAidTaskManager() {
                 </div>
               </div>
             ) : (
-              filteredTasks.map((task) => (
+              pagedTasks.map((task) => (
                 <TaskItem
                   key={task.id}
                   task={task}
@@ -241,6 +255,13 @@ export default function PlantAidTaskManager() {
               ))
             )}
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredTasks.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={handlePageChange}
+          />
         </div>
 
         {/* Right sidebar */}

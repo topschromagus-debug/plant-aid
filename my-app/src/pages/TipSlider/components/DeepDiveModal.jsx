@@ -31,7 +31,7 @@ export default function DeepDiveModal({ tip, onClose }) {
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={handleBackdrop}
     >
-      <div className="relative w-full sm:max-w-2xl bg-white dark:bg-[#1a1a1a] sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col max-h-[92vh] animate-in slide-in-from-bottom-4 duration-300">
+      <div className="relative w-full sm:max-w-2xl bg-white dark:bg-[#1a1a1a] sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col max-h-[92dvh] animate-in slide-in-from-bottom-4 duration-300">
 
         {/* Drag handle — mobile only */}
         <div className="flex justify-center pt-3 pb-1 sm:hidden">

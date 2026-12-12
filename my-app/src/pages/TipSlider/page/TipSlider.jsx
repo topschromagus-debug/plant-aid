@@ -185,7 +185,7 @@ export default function PlantTips() {
       {selected && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSelected(null)} />
-          <div className="relative w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#fbf8ff] p-5 sm:p-7 shadow-2xl">
+          <div className="relative w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#fbf8ff] p-5 sm:p-7 shadow-2xl">
             <div className="mb-4 flex items-start gap-3">
               <PlantThumb src={selected.imageUrl} className="h-16 w-16 rounded-2xl" iconClassName="text-3xl" />
               <div className="min-w-0 flex-1">

@@ -20,7 +20,7 @@ export default function MobileNav({ setModalOpen }) {
   }, [navigate]);
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#c8c5ca]/30 h-[64px] z-40 px-4 pb-safe">
+    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#c8c5ca]/30 h-[calc(64px+env(safe-area-inset-bottom))] z-40 px-4 pb-safe">
       <nav className="flex items-center justify-between h-full w-full max-w-md mx-auto">
 
         {/* Nav links */}

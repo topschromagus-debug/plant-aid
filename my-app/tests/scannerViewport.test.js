@@ -264,3 +264,35 @@ test('a result computed for another layout is not drawn on this one', () => {
   assert.equal(analysisMatches(a, { frameW: 800, frameH: 600, profileId: 'tall' }), false);
   assert.equal(analysisMatches(null, { frameW: 1, frameH: 1, profileId: 'x' }), false);
 });
+
+// ── capture gating + unrelated objects ────────────────────
+
+import { captureGate } from '../src/scan/scanUi.js';
+import { solid } from './helpers/synth.js';
+
+test('capture is allowed only when every live check passes', () => {
+  assert.equal(captureGate({ live: false, feedback: null }).enabled, false);
+  assert.equal(captureGate({ live: true, feedback: null }).enabled, false);
+  assert.equal(captureGate({ live: true, feedback: { key: 'no_subject', ready: false, message: 'No plant detected.' } }).reason, 'No plant detected.');
+  assert.equal(captureGate({ live: true, feedback: { key: 'too_small', ready: false, message: 'Move closer to the plant.' } }).enabled, false);
+  assert.equal(captureGate({ live: true, feedback: { key: 'blurry', ready: false, message: 'Image is blurry.' } }).enabled, false);
+  assert.equal(captureGate({ live: true, feedback: { key: 'ready', ready: true, message: 'Ready to capture.' } }).enabled, true);
+  // an analysis already running blocks duplicate requests even when the view is ready
+  assert.equal(captureGate({ live: true, busy: true, feedback: { key: 'ready', ready: true } }).enabled, false);
+});
+
+test('a non-plant object is never reported as ready, however well it is framed', () => {
+  const W = 192, H = 256;
+  const a = createFrameAnalyzer();
+  // a bright red object, well centred and well sized: no vegetation colour
+  const obj = drawPlant(texturedBg(W, H, [170, 165, 155], 10), { cx: W / 2, cy: H / 2, rx: 48, ry: 64, color: [200, 40, 40] });
+  let out;
+  for (let i = 0; i < 12; i++) out = a.analyze({ image: obj, frameW: W * 4, frameH: H * 4, profileId: 'medium', purposeId: 'identify' });
+  assert.equal(out.feedback.ready, false);
+  assert.equal(out.subject.found, false);
+  assert.equal(captureGate({ live: true, feedback: out.feedback }).enabled, false);
+  // and an empty scene
+  const b = createFrameAnalyzer();
+  for (let i = 0; i < 8; i++) out = b.analyze({ image: solid(W, H, [120, 120, 120]), frameW: W * 4, frameH: H * 4, profileId: 'medium', purposeId: 'identify' });
+  assert.equal(out.feedback.key, 'no_subject');
+});

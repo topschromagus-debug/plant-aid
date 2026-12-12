@@ -41,7 +41,7 @@ export default function EntryModal({ mode, entry, onClose, onSave, saving, plant
       className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-md"
     >
       <div
-        className="bg-[#fbf8ff] w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[95dvh] sm:max-h-[90vh] mx-0 sm:mx-4 animate-[slideUp_0.25s_ease-out]"
+        className="bg-[#fbf8ff] w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[95dvh] sm:max-h-[90dvh] mx-0 sm:mx-4 animate-[slideUp_0.25s_ease-out]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle — mobile */}

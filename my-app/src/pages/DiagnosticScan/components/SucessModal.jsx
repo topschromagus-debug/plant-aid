@@ -46,7 +46,7 @@ export default function ScanSuccessModal({
       <div className="absolute inset-0" onClick={onClose} />
 
       <div
-        className={`relative w-full ${hasTips ? 'max-w-2xl' : 'max-w-md'} max-h-[92vh] overflow-y-auto bg-white dark:bg-zinc-900 rounded-3xl px-6 pt-6 md:px-7 md:pt-7 border border-[#c8c5ca]/40 dark:border-zinc-700/50 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] z-10 animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative w-full ${hasTips ? 'max-w-2xl' : 'max-w-md'} max-h-[92dvh] overflow-y-auto bg-white dark:bg-zinc-900 rounded-3xl px-6 pt-6 md:px-7 md:pt-7 border border-[#c8c5ca]/40 dark:border-zinc-700/50 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] z-10 animate-in fade-in zoom-in-95 duration-200`}
         style={{ overscrollBehavior: 'contain' }}
       >
 

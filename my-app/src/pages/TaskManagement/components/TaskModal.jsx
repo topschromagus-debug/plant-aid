@@ -73,7 +73,7 @@ export default function TaskModal({ userPlants, onClose, onSave, saving }) {
       `}</style>
 
       <div
-        className="relative w-full max-w-lg bg-white dark:bg-[#1a1a1a] rounded-3xl border border-[#c8c5ca]/40 dark:border-zinc-700/50 overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="relative w-full max-w-lg bg-white dark:bg-[#1a1a1a] rounded-3xl border border-[#c8c5ca]/40 dark:border-zinc-700/50 overflow-hidden max-h-[92dvh] overflow-y-auto"
         style={{ animation: closing ? 'slideDown 0.2s cubic-bezier(0.16,1,0.3,1) forwards' : 'slideUp 0.3s cubic-bezier(0.16,1,0.3,1) forwards' }}
         onClick={(e) => e.stopPropagation()}
       >

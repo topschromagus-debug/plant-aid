@@ -55,6 +55,10 @@ The video element is positioned explicitly (no `object-fit`), so the mapping is 
 
 Each profile defines `aspect`, optional `aspectLandscape`, `fillViewport`, `scale`, min/max side limits (30 %..96 % of the visible area), `framing.minF/maxF`, `alignFactor` (multiplies the purpose tolerance), `requireWhole` and a positioning text, all in `scanProfiles.js`. These values are provisional and have not been calibrated on real plant photos.
 
+### Capture gating (Quick Capture and Diagnostic Scanner)
+
+A running camera does not mean a valid plant. The shutter is enabled only when every live check passes (`captureGate` in `src/scan/scanUi.js`: plant found, framing inside the profile range, centred, sufficient light and sharpness, steady). Otherwise it is dimmed and tapping it explains why ("Not ready yet: Move closer to the plant."). It is also disabled while an analysis is running. A subject found only by colour contrast (not vegetation-coloured) is reported as "No plant detected", never as ready. This is still a colour heuristic: a green object that is not a plant can pass the live check, and a plant that is purple or white cannot, so Plant.id's `is_plant` result after capture remains the authority, and Upload is always available. The captured photo is re-validated by the pipeline (`runScanPipeline`, `mode: 'capture'`) before any API call.
+
 ## 2. Image-quality assessment
 
 **Purpose.** Decide whether a photo is good enough to analyse, before spending any Plant.id/Gemini request. The same function is used for the live preview, for captured photos and for uploaded files.

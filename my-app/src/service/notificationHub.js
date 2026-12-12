@@ -61,6 +61,21 @@ export function newlyDueReminders(reminders = [], { now = Date.now(), sessionSta
   });
 }
 
+/**
+ * Pure: is a document that just appeared in the notifications listener a NEW event?
+ *  'live'    -> announce it (sound + toast)
+ *  'history' -> remember it silently (initial load, cached replay, reconnect re-delivery, older than this session)
+ *  'skip'    -> history-only record (grouped into a summary notification)
+ */
+export function classifyNotificationDoc({ data = {}, hasPendingWrites = false, initial = false, sessionStart = 0, staleMs = 5000 } = {}) {
+  if (data.pushStatus === 'grouped') return 'skip';
+  if (hasPendingWrites) return 'live'; // written by this very app moments ago (e.g. weather schedule change)
+  if (initial) return 'history';
+  const created = toMs(data.createdAt);
+  if (created != null && created < sessionStart - staleMs) return 'history';
+  return 'live';
+}
+
 function memoryStorage() {
   const m = new Map();
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };

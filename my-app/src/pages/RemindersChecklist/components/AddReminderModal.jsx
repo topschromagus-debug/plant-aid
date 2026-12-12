@@ -56,7 +56,7 @@ export default function AddReminderModal({ userId, userPlants, onClose, onSaved 
 
   return (
     <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto" style={{ animation: 'fadeUp 0.2s ease-out' }}>
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-5 max-h-[92dvh] overflow-y-auto" style={{ animation: 'fadeUp 0.2s ease-out' }}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-black tracking-tight">New Reminder</h2>
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-[#eeedf7] flex items-center justify-center text-[#47464a] hover:bg-[#e0dff0] transition-colors"><MdClose /></button>

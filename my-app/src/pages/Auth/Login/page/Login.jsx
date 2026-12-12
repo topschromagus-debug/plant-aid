@@ -135,7 +135,7 @@ export default function Login() {
               <label className="block text-xs font-bold text-zinc-700" htmlFor="password">
                 Password
               </label>
-              <a className="text-xs text-emerald-700 hover:text-emerald-800 transition-colors font-semibold" href="/auth/forgot-password">
+              <a className="inline-flex items-center py-3 -my-3 text-xs text-emerald-700 hover:text-emerald-800 transition-colors font-semibold" href="/auth/forgot-password">
                 Forgot Password?
               </a>
             </div>
@@ -154,7 +154,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-300 hover:text-zinc-500 transition-colors"
+                className="absolute right-4 top-1/2 -translate-y-1/2 p-3 -mr-3 text-zinc-300 hover:text-zinc-500 transition-colors"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword

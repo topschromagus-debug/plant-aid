@@ -178,7 +178,7 @@ export default function Notification({ onClose, reminders, loginHistory, loading
         </div>
 
         {/* List */}
-        <div className="max-h-[60vh] sm:max-h-80 overflow-y-auto">
+        <div className="max-h-[60dvh] sm:max-h-80 overflow-y-auto">
 
           {/* Loading skeleton */}
           {loading && (

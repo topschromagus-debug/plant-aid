@@ -46,7 +46,7 @@ export const FEEDBACK_MESSAGES = {
   bright: 'Too much light. Reduce glare.',
   blurry: 'Image is blurry.',
   unsteady: 'Hold your camera steady.',
-  ready: 'Ready to scan.',
+  ready: 'Ready to capture.',
   starting: 'Looking for your plant…',
 };
 

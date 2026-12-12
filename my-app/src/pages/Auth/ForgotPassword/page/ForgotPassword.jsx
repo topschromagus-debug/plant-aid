@@ -353,7 +353,7 @@ export default function ForgotPasswordFlow() {
         {/* Back to login */}
         <div className="mt-10 pt-6 border-t border-zinc-100 text-center">
           
-           <a className="inline-flex items-center gap-2 text-[#47464a] text-sm font-medium hover:text-black transition-colors"
+           <a className="inline-flex items-center gap-2 py-3 text-[#47464a] text-sm font-medium hover:text-black transition-colors"
             href="/auth/login"
           >
             ← Back to Login

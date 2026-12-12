@@ -12,20 +12,13 @@ import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { MdClose, MdNotificationsActive } from 'react-icons/md';
 import { db } from '../firebase/firebase';
 import { useAuth } from '../pages/Auth/Service/AuthContext';
-import { notificationHub, groupKeyFor } from '../service/notificationHub';
+import { notificationHub, groupKeyFor, classifyNotificationDoc } from '../service/notificationHub';
 import { notificationSound } from '../service/notificationSound';
 import { onForegroundPush } from '../service/pushClient';
+import { subscribeNotifications } from '../service/notificationService';
 
 const TOAST_MS = 6000;
-const STALE_MS = 5000; // documents created before this session (cache replays, reconnects) stay silent
 
-const toMs = (v) => {
-  if (!v) return null;
-  if (typeof v.toMillis === 'function') return v.toMillis();
-  if (typeof v.toDate === 'function') return v.toDate().getTime();
-  const t = new Date(v).getTime();
-  return Number.isNaN(t) ? null : t;
-};
 const safePath = (url) => (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url : '/dashboard');
 
 export default function NotificationSoundController() {
@@ -85,10 +78,8 @@ export default function NotificationSoundController() {
         for (const c of added) {
           const d = c.doc.data({ serverTimestamps: 'estimate' });
           const gk = groupKeyFor({ kind: d.kind, taskId: d.taskId });
-          const ownWrite = c.doc.metadata.hasPendingWrites; // written by this very app just now
-          const created = toMs(d.createdAt);
-          const isHistory = !ownWrite && (initial || (created != null && created < sessionStart - STALE_MS));
-          if (isHistory || d.pushStatus === 'grouped') { notificationHub.markSeen(c.doc.id, gk); continue; }
+          const kind = classifyNotificationDoc({ data: d, hasPendingWrites: c.doc.metadata.hasPendingWrites, initial, sessionStart });
+          if (kind !== 'live') { notificationHub.markSeen(c.doc.id, gk); continue; }
           live.push({ id: c.doc.id, gk, d });
         }
         if (!snap.metadata.fromCache) initial = false; // cached first paint is not "the first server snapshot"
@@ -100,6 +91,13 @@ export default function NotificationSoundController() {
       (err) => console.warn('[notification-sound] listener stopped:', err?.code || 'error'),
     );
   }, [uid, showToast]);
+
+  // 2b. Care tasks that become due while the app is open (on EVERY page, not just ones with a header).
+  //     Shares the single reminders listener; the hub removes duplicates against server notifications.
+  useEffect(() => {
+    if (!uid) return undefined;
+    return subscribeNotifications(uid, (list) => { notificationHub.handleDueReminders(list).catch(() => {}); });
+  }, [uid]);
 
   // 3. Foreground push relay (same notification id as the document => deduped by the hub).
   useEffect(() => {

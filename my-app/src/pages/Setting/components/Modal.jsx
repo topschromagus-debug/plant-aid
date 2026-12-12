@@ -26,7 +26,7 @@ export default function Modal({ isOpen, onClose, title, children }) {
         rounded-t-3xl sm:rounded-3xl
         shadow-2xl
         flex flex-col
-        max-h-[92dvh] sm:max-h-[85vh]
+        max-h-[92dvh] sm:max-h-[85dvh]
         animate-[slideUp_0.25s_ease-out]
         mx-0 sm:mx-4
       ">

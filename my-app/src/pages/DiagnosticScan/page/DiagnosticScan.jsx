@@ -26,6 +26,7 @@ import AnnotatedImage, { DiscolorationCard } from '../../../scan/AnnotatedImage'
 
 export default function DiagnosticScan() {
   const fileInputRef = useRef(null);
+  const scanImagesRef = useRef([]);
   const lastFilesRef = useRef([]); // photos of the current scan (for the manual save fallback)
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -107,7 +108,10 @@ export default function DiagnosticScan() {
     if (files.length === 0 || !files[0]) return;
 
     lastFilesRef.current = files;
-    setScanImages((old) => { old.forEach((u) => URL.revokeObjectURL(u)); return files.map((f) => URL.createObjectURL(f)); });
+    // Side effects stay out of the state updater (StrictMode runs updaters twice).
+    scanImagesRef.current.forEach((u) => URL.revokeObjectURL(u));
+    scanImagesRef.current = files.map((f) => URL.createObjectURL(f));
+    setScanImages(scanImagesRef.current);
     const localUrl = URL.createObjectURL(files[0]);
     setPreview(localUrl);
     setScanResult(null);

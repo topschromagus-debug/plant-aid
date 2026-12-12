@@ -23,7 +23,7 @@ test('tiny plant -> "Move closer" only after it persists (no flicker)', () => {
   assert.equal(settled.feedback.ready, false);
 });
 
-test('well-framed plant becomes "Ready to scan." only after consecutive good frames', () => {
+test('well-framed plant becomes "Ready to capture." only after consecutive good frames', () => {
   const a = createFrameAnalyzer();
   const img = scene(48, 64);
   const early = run(a, img, 2);
@@ -31,7 +31,7 @@ test('well-framed plant becomes "Ready to scan." only after consecutive good fra
   const late = run(a, img, 10);
   assert.equal(late.framing.state, 'ok');
   assert.equal(late.feedback.ready, true);
-  assert.equal(late.feedback.message, 'Ready to scan.');
+  assert.equal(late.feedback.message, 'Ready to capture.');
 });
 
 test('no plant in view -> "No plant detected."', () => {

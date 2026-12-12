@@ -40,3 +40,17 @@ export function analysisMatches(analysis, { frameW, frameH, profileId }) {
   if (!analysis?.frame) return false;
   return Math.abs(analysis.frame.w - frameW) <= 1 && Math.abs(analysis.frame.h - frameH) <= 1 && analysis.profileId === profileId;
 }
+
+/**
+ * Whether the capture button may take a photo, from the REAL validation
+ * result. A running camera is not a valid plant: capture is allowed only
+ * when every live check passes (feedback.ready).
+ * @returns {{ enabled:boolean, reason:string|null }}
+ */
+export function captureGate({ live, feedback, busy = false }) {
+  if (busy) return { enabled: false, reason: 'Analysing your photo…' };
+  if (!live) return { enabled: false, reason: 'Starting camera…' };
+  if (!feedback) return { enabled: false, reason: 'Looking for your plant…' };
+  if (feedback.ready) return { enabled: true, reason: null };
+  return { enabled: false, reason: feedback.message || 'Adjust your camera position.' };
+}

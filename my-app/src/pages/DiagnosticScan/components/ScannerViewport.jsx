@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import {
   MdPhotoCamera,
   MdUploadFile,
@@ -6,6 +6,7 @@ import {
   MdCheckCircle,
 } from 'react-icons/md';
 import { ORGANS } from '../utils/diagnosticUtils';
+import { thumbUrl } from '../utils/imageUtils';
 import {PhotoModeModal} from '../../../components/index';
 import LiveScanner from '../../../scan/LiveScanner';
 import { useScannerViewMode } from '../../../scan/useScannerViewMode';
@@ -15,8 +16,10 @@ const MIN_BATCH = 3;
 
 // Thumbnail with a stable object URL that is released when the photo is removed (no per-render leak).
 function BatchThumb({ file, index, onRemove }) {
-  const url = useMemo(() => URL.createObjectURL(file), [file]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  // One cached object URL per File. (A revoke-on-cleanup effect here broke the
+  // thumbnail in dev: StrictMode runs the cleanup once, revoking a URL that the
+  // <img> still used -> "blob: ERR_FILE_NOT_FOUND".)
+  const url = thumbUrl(file);
   return (
     <div className="relative flex-shrink-0">
       <img

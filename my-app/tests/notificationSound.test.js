@@ -226,3 +226,57 @@ test('local timer path plays once for a newly due task and not again on re-check
   await hub.handleDueReminders(r);
   assert.equal(el.plays, 1);
 });
+
+// ── end-to-end trigger coverage ─────────────────────────────
+import fs from 'node:fs';
+import { classifyNotificationDoc } from '../src/service/notificationHub.js';
+import { KIND_PREF } from '../src/algorithms/notificationPolicy.js';
+
+test('the shipped mp3 exists and is a real audio file', () => {
+  const buf = fs.readFileSync(new URL('../public/notification/notification_sound.mp3', import.meta.url));
+  assert.ok(buf.length > 5000, 'file is not empty');
+  const isId3 = buf.slice(0, 3).toString() === 'ID3';
+  const isFrame = buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+  assert.ok(isId3 || isFrame, 'has an MP3 header');
+});
+
+test('EVERY notification kind the app produces makes a sound when enabled', async () => {
+  const kinds = Object.keys(KIND_PREF); // task_due, fertilize_due, task_overdue, rain_*, schedule_changed, weather_alert, plant_health, progress_scan, test
+  assert.ok(kinds.length >= 9);
+  for (const kind of kinds) {
+    const { hub, el, advance, finish } = setup();
+    const r = await hub.handle({ id: `${kind}__x__1`, kind, source: 'firestore' });
+    assert.equal(r.reason, 'played', `${kind} should play`);
+    assert.equal(el.plays, 1, kind);
+    finish(); advance(BURST_GAP_MS + 1);
+  }
+});
+
+test('listener classification: initial/cached/reconnect docs are silent, fresh ones are live', () => {
+  const sessionStart = 1_000_000;
+  const old = { createdAt: new Date(sessionStart - 3_600_000) };
+  const fresh = { createdAt: new Date(sessionStart + 30_000) };
+  assert.equal(classifyNotificationDoc({ data: fresh, initial: true, sessionStart }), 'history');
+  assert.equal(classifyNotificationDoc({ data: old, initial: false, sessionStart }), 'history');
+  assert.equal(classifyNotificationDoc({ data: fresh, initial: false, sessionStart }), 'live');
+  assert.equal(classifyNotificationDoc({ data: {}, initial: false, sessionStart }), 'live');
+  assert.equal(classifyNotificationDoc({ data: old, hasPendingWrites: true, initial: true, sessionStart }), 'live');
+  assert.equal(classifyNotificationDoc({ data: { ...fresh, pushStatus: 'grouped' }, sessionStart }), 'skip');
+});
+
+test('full flow: history stays silent, then a new weather change and a due task each sound', async () => {
+  const { hub, el, now, advance, finish } = setup();
+  // initial snapshot of an existing unread notification
+  const hist = classifyNotificationDoc({ data: { createdAt: new Date(now() - 7_200_000) }, initial: true, sessionStart: hub.sessionStart });
+  assert.equal(hist, 'history'); hub.markSeen('rain_expected__old__1');
+  assert.equal((await hub.handle({ id: 'rain_expected__old__1', kind: 'rain_expected' })).reason, 'duplicate');
+  // a schedule change arrives live
+  assert.equal((await hub.handle({ id: 'schedule_changed__t1__2', kind: 'schedule_changed' })).reason, 'played');
+  finish(); advance(BURST_GAP_MS + 1);
+  // a care task crosses its due time while the app is open
+  const due = [{ id: 'w1', reminderDate: new Date(now() + 500) }];
+  advance(1000);
+  const out = await hub.handleDueReminders(due);
+  assert.equal(out[0].reason, 'played');
+  assert.equal(el.plays, 2);
+});

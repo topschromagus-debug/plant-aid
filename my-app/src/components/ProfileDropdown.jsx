@@ -90,7 +90,7 @@ export default function ProfileDropdown() {
                 right: '16px',
                 left: 'auto',
                 bottom: 'auto',
-                maxHeight: 'min(420px, calc(100vh - 80px))',
+                maxHeight: 'min(420px, calc(100dvh - 80px))',
               })
             }}
           >

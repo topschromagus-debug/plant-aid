@@ -48,7 +48,7 @@ function ScanDetailModal({ record, isOpen, onClose }) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl shadow-xl max-w-md w-full max-h-[85vh] overflow-y-auto"
+        className="bg-white rounded-3xl shadow-xl max-w-md w-full max-h-[85dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Image */}
@@ -141,6 +141,8 @@ function ScanDetailModal({ record, isOpen, onClose }) {
 // ============================================================
 // Main Screen
 // ============================================================
+const PAGE_SIZE = 5;
+
 export default function ScanningHistoryLogs() {
   const navigate          = useNavigate();
   const { currentUser }   = useAuth();
@@ -157,6 +159,7 @@ export default function ScanningHistoryLogs() {
 
   // ── Filter state ─────────────────────────────────────────
   const [activeFilter, setActiveFilter] = useState('All');
+  const [page,         setPage]         = useState(1);
 
   // ── Delete state ─────────────────────────────────────────
   const [deleteTarget, setDeleteTarget] = useState(null);   // scanId pending confirm
@@ -258,6 +261,34 @@ const handleViewDetails = (scanId) => {
     return true;
   });
 
+  // ── Pagination ───────────────────────────────────────────
+  const isAll = activeFilter === 'All';
+  const totalItems = isAll ? Math.max(stats.total, records.length) : filteredRecords.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const pagedRecords = filteredRecords.slice(pageStart, pageStart + PAGE_SIZE);
+
+  // Fetch more from server when the requested page isn't loaded yet
+  useEffect(() => {
+    if (isAll && hasMore && !loadingMore && pageStart >= records.length) {
+      handleLoadMore();
+    }
+  }, [isAll, hasMore, loadingMore, pageStart, records.length, handleLoadMore]);
+
+  const goToPage = (n) => {
+    setPage(Math.min(Math.max(1, n), totalPages));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const pageNumbers = (() => {
+    const nums = [];
+    const start = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+    const end = Math.min(totalPages, start + 4);
+    for (let i = start; i <= end; i++) nums.push(i);
+    return nums;
+  })();
+
   // ── Full-page loader ─────────────────────────────────────
   if (loading) {
     return <FullPageLoader message="Loading your scan history" />;
@@ -330,7 +361,7 @@ const handleViewDetails = (scanId) => {
 
           {/* Filter Bar */}
           {records.length > 0 && (
-            <FilterBar active={activeFilter} onChange={setActiveFilter} />
+            <FilterBar active={activeFilter} onChange={(f) => { setActiveFilter(f); setPage(1); }} />
           )}
 
           {/* List */}
@@ -341,7 +372,7 @@ const handleViewDetails = (scanId) => {
             />
           ) : (
             <div className="space-y-3">
-              {filteredRecords.map((record) => (
+              {pagedRecords.map((record) => (
                 <ScanLogCard
                   key={record.id}
                   record={record}
@@ -356,21 +387,43 @@ const handleViewDetails = (scanId) => {
             </div>
           )}
 
-          {/* Load More */}
-          {hasMore && activeFilter === 'All' && (
-            <div className="mt-10 flex justify-center">
-              <button
-                onClick={handleLoadMore}
-                disabled={loadingMore}
-                className="flex items-center gap-2 px-8 py-3 bg-white border border-[#c8c5ca] rounded-2xl font-bold text-black hover:bg-[#f4f2fd] transition-all shadow-sm text-sm disabled:opacity-50"
-              >
-                {loadingMore
-                  ? <span className="w-4 h-4 border-2 border-[#47464a] border-t-transparent rounded-full animate-spin" />
-                  : <MdRefresh className="text-base" />
-                }
-                {loadingMore ? 'Loading…' : 'Load More'}
-              </button>
-            </div>
+          {/* Pagination */}
+          {totalPages > 1 && filteredRecords.length > 0 && (
+            <nav className="mt-10 flex flex-col items-center gap-3" aria-label="Pagination">
+              <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                <button
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="px-3.5 py-2 bg-white border border-[#c8c5ca] rounded-xl text-sm font-bold text-black hover:bg-[#f4f2fd] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  Prev
+                </button>
+                {pageNumbers.map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => goToPage(n)}
+                    aria-current={n === currentPage ? 'page' : undefined}
+                    className={`w-10 h-10 rounded-xl text-sm font-bold border transition-all ${
+                      n === currentPage
+                        ? 'bg-[#1b6b51] text-white border-[#1b6b51]'
+                        : 'bg-white text-black border-[#c8c5ca] hover:bg-[#f4f2fd]'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <button
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="px-3.5 py-2 bg-white border border-[#c8c5ca] rounded-xl text-sm font-bold text-black hover:bg-[#f4f2fd] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  Next
+                </button>
+              </div>
+              <p className="text-xs text-[#47464a]">
+                Page {currentPage} of {totalPages}{loadingMore ? ' · Loading…' : ''}
+              </p>
+            </nav>
           )}
         </div>
       </main>

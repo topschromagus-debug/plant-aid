@@ -406,8 +406,8 @@ export default function Register() {
       <footer className="w-full py-6 flex flex-col items-center gap-2 px-6 border-t border-[#c8c5ca]/30 dark:border-zinc-700 mt-auto bg-white/50 dark:bg-zinc-900/30 backdrop-blur-sm">
         <p className="text-sm text-[#1b6b51]">© 2024 PlantAid. Botanical Precision.</p>
         <div className="flex gap-6">
-          <a className="text-[#47464a] text-sm hover:text-[#00513b] transition-colors" href="#privacy">Privacy Policy</a>
-          <a className="text-[#47464a] text-sm hover:text-[#00513b] transition-colors" href="#help">Help Center</a>
+          <a className="inline-block py-3 text-[#47464a] text-sm hover:text-[#00513b] transition-colors" href="#privacy">Privacy Policy</a>
+          <a className="inline-block py-3 text-[#47464a] text-sm hover:text-[#00513b] transition-colors" href="#help">Help Center</a>
         </div>
       </footer>
 
