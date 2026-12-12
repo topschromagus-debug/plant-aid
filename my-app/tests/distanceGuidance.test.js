@@ -2,13 +2,11 @@
 // target selection against green backgrounds, tracking and stale results.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateFraming, validBox, pickFeedbackKey } from '../src/algorithms/framing.js';
+import { evaluateFraming, validBox } from '../src/algorithms/framing.js';
 import { framingThresholds, guideRect } from '../src/algorithms/scanProfiles.js';
 import { locatePlant } from '../src/algorithms/plantLocalizer.js';
 import { assessImageQuality } from '../src/algorithms/imageQuality.js';
-import { createFrameAnalyzer } from '../src/scan/frameAnalyzer.js';
-import { isStaleResult } from '../src/scan/scanUi.js';
-import { texturedBg, drawPlant, gardenBg, blur } from './helpers/synth.js';
+import { texturedBg, drawPlant, gardenBg } from './helpers/synth.js';
 
 const FW = 1080;
 const FH = 1920;
@@ -125,51 +123,13 @@ test('profile thresholds are respected: tall allows more, trailing and large sta
   assert.ok(framingThresholds('leaf', 'identify').minF >= framingThresholds('medium', 'identify').minF);
 });
 
-test('feedback priority: a framing instruction is never hidden behind a lighting one', () => {
-  assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, lighting: 'bright' }), 'too_small');
-  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: true }), 'blurry');
-});
-
-// ── detection against real-looking backgrounds ─────────────────────────────────
+// ── post-capture localisation against real-looking backgrounds ─────────────────────────────────
 const W = 192;
 const H = 256;
 const garden = (frac, color) => {
   const ry = (H * frac) / 2;
   return drawPlant(gardenBg(W, H, 3), { cx: W / 2, cy: H * 0.68, rx: ry * 0.75, ry, seed: 5, color });
 };
-const plain = (frac) => drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx: (H * frac * 0.75) / 2, ry: (H * frac) / 2, seed: 5 });
-const run = (a, img, n, profileId = 'medium') => {
-  let out;
-  for (let i = 0; i < n; i++) out = a.analyze({ image: img, frameW: W * 4, frameH: H * 4, profileId, purposeId: 'identify' });
-  return out;
-};
-
-test('REGRESSION (7 m report): a small plant inside green grass/trees is never "too large"', () => {
-  for (const frac of [0.12, 0.2, 0.3]) {
-    const out = run(createFrameAnalyzer(), garden(frac, [25, 160, 40]), 8);
-    assert.notEqual(out.feedback.key, 'too_large', `plant ${frac * 100}% of frame`);
-    assert.notEqual(out.feedback.message, 'Move farther away.');
-    assert.equal(out.feedback.ready, false);
-  }
-});
-
-test('garden: when the plant can be isolated, occupancy tracks real size and says "move closer"', () => {
-  const Fs = [];
-  for (const frac of [0.4, 0.3, 0.2, 0.12]) {
-    const out = run(createFrameAnalyzer(), garden(frac, [25, 160, 40]), 8);
-    assert.equal(out.feedback.key, 'too_small', `plant ${frac * 100}%`);
-    Fs.push(out.framing.F);
-  }
-  for (let i = 1; i < Fs.length; i++) assert.ok(Fs[i] < Fs[i - 1], `F must fall as the plant shrinks: ${Fs}`);
-});
-
-test('garden: plant the same colour as the background -> undetermined, not a fabricated distance', () => {
-  const out = run(createFrameAnalyzer(), garden(0.3, [50, 130, 45]), 8);
-  assert.equal(out.subject.found, false);
-  assert.equal(out.feedback.key, 'no_subject');
-  assert.equal(out.framing.F, null);
-  assert.match(out.feedback.message, /No clear plant detected/);
-});
 
 test('entire background selected as the plant is rejected as background', () => {
   const lawn = texturedBg(W, H, [60, 140, 50], 12, 4); // a frame full of grass, no distinct plant
@@ -178,56 +138,16 @@ test('entire background selected as the plant is rejected as background', () => 
   assert.equal(r.reason, 'background');
 });
 
-test('plain-background plant still measures correctly (no regression)', () => {
-  assert.equal(run(createFrameAnalyzer(), plain(0.3), 8).feedback.key, 'too_small');
-  assert.equal(run(createFrameAnalyzer(), plain(0.5), 8).feedback.key, 'ready');
-});
-
 // ── image detail, readiness, tracking, staleness ───────────────────────────────
-test('blurry plant region -> not ready', () => {
-  const sharp = drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx: 50, ry: 66, seed: 5 });
-  assert.equal(run(createFrameAnalyzer(), sharp, 10).feedback.key, 'ready');
-  const out = run(createFrameAnalyzer(), blur(sharp, 4, 3), 10);
-  assert.equal(out.feedback.ready, false);
-});
-
-test('previous valid detection disappears -> readiness and track reset within two frames', () => {
-  const a = createFrameAnalyzer();
-  const good = drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx: 50, ry: 66, seed: 5 });
-  assert.equal(run(a, good, 10).feedback.ready, true);
-  const empty = texturedBg(W, H, [196, 186, 170], 8, 3);
-  run(a, empty, 1);
-  const afterTwo = run(a, empty, 1);
-  assert.equal(afterTwo.feedback.ready, false);
-  assert.equal(afterTwo.feedback.key, 'no_subject');
-  assert.equal(afterTwo.diag.tracked, false);
-  assert.equal(afterTwo.diag.bbox, null);
-});
-
-test('tracking smooths box jitter without hiding real movement', () => {
-  const a = createFrameAnalyzer();
-  const mk = (rx) => drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx, ry: rx * 1.3, seed: 5 });
-  run(a, mk(40), 6);
-  const jump = run(a, mk(70), 1);
-  const settled = run(a, mk(70), 6);
-  assert.ok(jump.diag.bbox.w < settled.diag.bbox.w + 1e-9, 'smoothed box lags one frame');
-  assert.ok(settled.diag.bbox.w > 0.5, 'but converges to the new size');
-});
-
-test('stale asynchronous results are ignored', () => {
-  assert.equal(isStaleResult({ resultEpoch: 3, currentEpoch: 4 }), true); // different session/profile/aspect
-  assert.equal(isStaleResult({ resultEpoch: 4, currentEpoch: 4 }), false);
-  assert.equal(isStaleResult({ resultEpoch: 4, currentEpoch: 4, receivedAt: 1000, now: 4500, maxAgeMs: 2000 }), true); // too old
-  assert.equal(isStaleResult({ resultEpoch: 4, currentEpoch: 4, receivedAt: 4000, now: 4500, maxAgeMs: 2000 }), false);
-});
-
-test('detail: a plant that fits the guide but spans too few real pixels cannot pass assessment', () => {
-  const img = drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx: 50, ry: 66, seed: 5 });
+test('detail: a plant spanning few real pixels is advised to retake closer, not blocked', () => {
+  const img = drawPlant(texturedBg(W, H, [196, 186, 170], 8, 3), { cx: W / 2, cy: H / 2, rx: 10, ry: 13, seed: 5 });
   const subject = locatePlant(img, { maxDim: 128 });
-  const framing = evaluateFraming({ subject, frameW: 150, frameH: 200, profileId: 'medium' });
-  const q = assessImageQuality({ image: img, originalSize: { width: 150, height: 200 }, mode: 'capture', subject, framing });
+  const size = { width: 1200, height: 1600 }; // a real, decodable photo size
+  const framing = evaluateFraming({ subject, frameW: size.width, frameH: size.height, profileId: 'medium' });
+  const q = assessImageQuality({ image: img, originalSize: size, mode: 'capture', subject, framing });
   assert.ok(q.parameters.resolution.subjectDetailPx > 0, 'detail is measured on the plant region, not the frame');
-  assert.notEqual(q.parameters.resolution.status, 'passed');
+  assert.equal(q.parameters.resolution.status, 'warning');
+  assert.equal(q.analysisAllowed, true);
 });
 
 test('uploads: still-image wording, never live camera commands', () => {
@@ -240,14 +160,16 @@ test('uploads: still-image wording, never live camera commands', () => {
   assert.doesNotMatch(text, /Move closer|Move farther|Hold your camera/i);
 });
 
-test('uploads: a plant that colour cannot separate from greenery is warned, not blocked', () => {
+test('a plant that colour cannot separate from greenery is warned, never blocked, in both modes', () => {
   const img = garden(0.3, [50, 130, 45]);
   const subject = locatePlant(img, { maxDim: 128 });
   assert.equal(subject.reason, 'background');
   const framing = evaluateFraming({ subject, frameW: 1920, frameH: 2560, profileId: 'medium' });
   const up = assessImageQuality({ image: img, originalSize: { width: 1920, height: 2560 }, mode: 'upload', subject, framing });
   assert.equal(up.parameters.subjectVisibility.status, 'warning');
+  assert.equal(up.analysisAllowed, true);
   assert.equal(up.parameters.framing.status, 'unable'); // no distance claim was made
-  const live = assessImageQuality({ image: img, originalSize: { width: 1920, height: 2560 }, mode: 'capture', subject, framing });
-  assert.equal(live.parameters.subjectVisibility.status, 'failed'); // the live gate stays strict
+  const cap = assessImageQuality({ image: img, originalSize: { width: 1920, height: 2560 }, mode: 'capture', subject, framing });
+  assert.equal(cap.parameters.subjectVisibility.status, 'warning');
+  assert.equal(cap.analysisAllowed, true);
 });

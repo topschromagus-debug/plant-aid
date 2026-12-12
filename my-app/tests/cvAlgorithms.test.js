@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { locatePlant } from '../src/algorithms/plantLocalizer.js';
-import { evaluateFraming, FeedbackStabilizer, pickFeedbackKey } from '../src/algorithms/framing.js';
-import { assessImageQuality, frameMotion, motionThumb, laplacianVariance } from '../src/algorithms/imageQuality.js';
+import { evaluateFraming } from '../src/algorithms/framing.js';
+import { assessImageQuality, laplacianVariance } from '../src/algorithms/imageQuality.js';
 import { measureDiscoloration, corroborateIssues } from '../src/algorithms/discoloration.js';
 import { guideRect, framingThresholds, devicePitchGuidance } from '../src/algorithms/scanProfiles.js';
 import { toGray } from '../src/algorithms/pixels.js';
@@ -119,37 +119,6 @@ test('guide shape adapts to the profile and to the frame orientation', () => {
   for (const g of [tall, wide, portrait]) assert.ok(g.x >= 0 && g.y >= 0 && g.x + g.w <= 1 && g.y + g.h <= 1);
 });
 
-test('feedback stabiliser: no flicker, ready needs consecutive frames', () => {
-  const s = new FeedbackStabilizer({ changeAfter: 3, readyAfter: 5, leaveReadyAfter: 3 });
-  let out = s.push('too_small'); assert.notEqual(out.key, 'too_small');
-  s.push('too_small');
-  out = s.push('too_small');
-  assert.equal(out.key, 'too_small');
-  // a single stray frame does not change the message
-  out = s.push('ok_x'); assert.equal(out.key, 'too_small');
-  out = s.push('too_small'); assert.equal(out.key, 'too_small');
-  for (let i = 0; i < 4; i++) out = s.push('ready');
-  assert.equal(out.ready, false);
-  out = s.push('ready');
-  assert.equal(out.ready, true);
-  s.push('unsteady');
-  out = s.push('unsteady');
-  assert.equal(out.ready, true);
-  out = s.push('unsteady');
-  assert.equal(out.key, 'unsteady');
-});
-
-test('feedback priority: target and framing first, then lighting, blur, steadiness', () => {
-  assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, lighting: 'dark' }), 'too_small');
-  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, lighting: 'dark' }), 'dark');
-  assert.equal(pickFeedbackKey({ framing: { state: 'no_subject' }, lighting: 'dark' }), 'dark');
-  assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, blurry: true }), 'too_small');
-  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: true }), 'blurry');
-  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: false, unsteady: true }), 'unsteady');
-  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: false, unsteady: false }), 'ready');
-  assert.equal(pickFeedbackKey({ framing: { state: 'no_subject' } }), 'no_subject');
-});
-
 test('device pitch guidance never claims an angle without a sensor', () => {
   assert.equal(devicePitchGuidance('front', undefined).available, false);
   assert.equal(devicePitchGuidance('leaf', 80).available, false);
@@ -172,7 +141,7 @@ test('quality: a sharp, well-lit, framed plant passes and allows analysis', () =
   assert.equal(q.parameters.brightness.status, 'passed');
   assert.equal(q.analysisAllowed, true, JSON.stringify(q.failures));
   assert.ok(['passed', 'warning'].includes(q.status));
-  assert.equal(q.algorithmVersion, 'iq-1.0.0');
+  assert.equal(q.algorithmVersion, 'iq-2.0.0');
 });
 
 test('quality: blur is detected from real Laplacian variance', () => {
@@ -206,31 +175,15 @@ test('quality: low resolution fails; unknown subject is "unable", never silently
 
   const big = drawPlant(texturedBg(640, 480), { cx: 320, cy: 240, rx: 130, ry: 150 });
   const noSubject = assessImageQuality({ image: big, mode: 'upload' });
-  assert.equal(noSubject.parameters.subjectVisibility.status, 'unable');
-  assert.equal(noSubject.status, 'unable');
-  assert.equal(noSubject.analysisAllowed, false);
+  assert.equal(noSubject.parameters.subjectVisibility.status, 'unable'); // never silently reported as passed
+  assert.equal(noSubject.analysisAllowed, true); // heuristic localisation is not a blocker
 });
 
-test('quality: no plant in frame fails subject visibility', () => {
+test('quality: no plant found is advisory (the plant identifier decides), not a failure', () => {
   const q = assess(texturedBg(640, 480));
-  assert.equal(q.parameters.subjectVisibility.status, 'failed');
-  assert.equal(q.analysisAllowed, false);
+  assert.equal(q.parameters.subjectVisibility.status, 'warning');
+  assert.equal(q.analysisAllowed, true);
   assert.ok(q.instructions.some((s) => /no clear plant/i.test(s)));
-});
-
-test('quality: stability only applies to live mode and uses frame differences', () => {
-  const a = drawPlant(texturedBg(640, 480), { cx: 320, cy: 240, rx: 130, ry: 150, seed: 3 });
-  const shifted = drawPlant(texturedBg(640, 480), { cx: 360, cy: 270, rx: 130, ry: 150, seed: 3 });
-  const m0 = frameMotion(motionThumb(a), motionThumb(a));
-  const m1 = frameMotion(motionThumb(a), motionThumb(shifted));
-  assert.equal(m0, 0);
-  assert.ok(m1 > 3);
-  const upload = assess(a);
-  assert.equal(upload.parameters.stability.status, 'not_applicable');
-  const live = assessImageQuality({ image: a, mode: 'live', motion: null });
-  assert.equal(live.parameters.stability.status, 'unable');
-  const moving = assessImageQuality({ image: a, mode: 'live', motion: 30 });
-  assert.equal(moving.parameters.stability.status, 'failed');
 });
 
 test('quality: an uploaded photo with the plant small in the frame is a warning, not a hard stop', () => {

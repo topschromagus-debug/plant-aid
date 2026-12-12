@@ -162,21 +162,60 @@ Real-world accuracy (different plants, lighting, phones, backgrounds, motion blu
 - **OpenWeatherMap**: weather data, through `/api/weather`.
 - **Firebase Cloud Messaging**: push delivery. FCM accepting a message is not proof that a phone displayed it.
 
-## Distance / framing guidance correction (loc-1.1.0)
+## Scanner architecture: static guide + post-capture validation
 
-**Root cause of "Move farther away" at 7 m.** The localiser returned the union of every connected vegetation-coloured pixel as "the plant". In a garden the grass and trees are one blob, so its box was frame-sized at any distance: framing occupancy was about 116% and the rule `F > maxF` fired. The occupancy formula and the comparison operators were correct. The detection feeding them was not. A reproduction (`scripts/repro-distance.mjs garden`) gave the same box and "Move farther away" for plants 85% down to 4% of the frame.
+**Why live detection was removed.** The live camera used a colour-based plant localiser to measure
+"framing occupancy" every frame and to gate the shutter. In gardens the grass, trees and plant merge
+into one green blob, so the measured box was frame-sized at any distance and the scanner said
+"Move farther away" even for a distant plant. A colour heuristic cannot reliably separate a target
+plant from similar greenery, and an ordinary camera cannot know the physical distance. Making the
+shutter depend on that unreliable signal also stopped users from taking photos at all. Detection,
+tracking, per-frame analysis, the worker, distance wording and capture gating are therefore gone from
+the live camera. (`frameAnalyzer`, `scanWorker`, the feedback stabiliser and the capture gate were deleted.)
 
-**What changed**
-- A vegetation mask that covers most of the frame edge to edge, or that fills its bounding box like a rectangle, is rejected as background (`reason: 'background'`). No distance instruction is then produced.
-- A target is then isolated from the surrounding greenery with a colour model of the frame border (colours must recur on at least 2 sides), on a 3x3-smoothed image. The candidate must be compact and must not touch the frame edge, otherwise it is treated as a fragment.
-- When detection fails the scanner says "No clear plant detected. Point your camera at a single plant." and never shows a distance, "Ready", or a green guide.
-- Tracking: the previous target centre biases candidate choice, boxes are smoothed (0.6 new / 0.4 old) unless they jump (IoU < 0.25), and after 2 missed frames the track and "Ready" are dropped immediately.
-- Staleness: every frame carries an epoch (bumped on camera restart, profile/purpose change and visible-aspect change). Results from an older epoch are discarded, results older than 2 s expire, and a worker that does not answer for 4 s is treated as stalled.
-- Validation order is now target, size, containment, alignment, lighting, sharpness, steadiness. Framing instructions are no longer hidden behind a lighting instruction.
-- `evaluateFraming` rejects invalid boxes and exposes `widthOccupancy`, `heightOccupancy`, centres, applied thresholds and the decision `rule`.
-- Uploads use still-image wording ("Upload a closer photo") and never live camera commands. A plant that colour cannot separate from its surroundings is a warning on uploads (Plant.id decides) and a hard stop on the live capture gate.
-- Developer diagnostics (`?scanDebug=1`, dev builds only) show frame, analysis and visible-crop sizes, raw and smoothed boxes, occupancy, thresholds, the rule, tracking state and timestamp.
+**What the live camera does now** (`src/scan/LiveScanner.jsx`, used by Quick Capture and the Diagnostic Scanner)
+1. Opens the camera (shared `camera.js`, specific permission/no-camera/in-use errors, upload fallback).
+2. Draws a STATIC guide (`guideRect(profile, visibleWidth, visibleHeight)` from `scanProfiles.js`). It changes only
+   when the plant shape, orientation or visible area changes. It never follows or resizes around a plant.
+3. Shows the profile's RECOMMENDED distance and a short checklist. These are predefined guidelines, not measurements.
+   They are provisional usability values and have not been validated on devices.
+4. Enables the shutter whenever the camera has delivered a frame (`canCapture`): not while initialising, capturing,
+   analysing (no duplicate submissions) or when a multi-photo set is full. Plant detection never gates it.
+5. Captures exactly the visible region at native resolution (WYSIWYG) and releases the camera.
 
-**Measured (synthetic scenes only; see `scripts/eval-guidance.mjs`)**: 108 labelled scenes, 0 wrong-direction or wrong-state instructions, 47% answered correctly, the rest reported as undetermined, 100% correct when the scanner commits to an answer. A plant the same colour as its background is always undetermined. These numbers say nothing about real photos, real cameras or real plants.
+**Predefined profiles** (`SCAN_PROFILES`, one place): guide geometry, recommended distance (cm), checklist,
+lighting, visible parts and post-capture advisory thresholds for Automatic, Small, Medium, Tall, Wide/bushy,
+Trailing/climbing, Large (multi-photo) and Leaf close-up.
 
-**Known limits.** Plants smaller than about 5% of the frame are below the detector's minimum area (undetermined, not "closer"). A plant that fills a green frame, or touches the edge while surrounded by greenery, is undetermined. A green object that is not a plant, or a different green plant in the background, can still be selected. Thresholds were tuned on synthetic scenes. No physical-device or seven-metre test has been run.
+| Profile | Recommended distance (provisional) |
+|---|---|
+| Automatic | depends on plant size |
+| Small | 20-40 cm |
+| Medium | 30-60 cm |
+| Tall / Wide | 50-100 cm |
+| Trailing | 30-80 cm |
+| Large | 80-200 cm |
+| Leaf close-up | 10-25 cm |
+
+**Post-capture validation** (`stillAnalysis.js` + `imageQuality.js`, algorithm `iq-2.0.0`): the same rules for
+captured and uploaded images, run BEFORE any Plant.id or Gemini call. Results are `passed`, `warning`, `failed`
+or `unable` per parameter, with the measured value, the threshold and a plain-language correction.
+- Can BLOCK (measured from the pixels, not guessed): undecodable image, image too small, extreme blur
+  (Laplacian variance, measured on the plant region only when the localiser is reasonably confident), severe
+  under/over-exposure.
+- Can only WARN: plant looks small, plant not centred, no single plant found automatically, little plant detail.
+  The plant box comes from a colour heuristic, so these are advice ("retake closer") and never a reason to refuse a photo.
+  Plant.id's `is_plant` result decides whether the subject is a plant.
+- `unable` is never treated as a pass or a fail.
+- Feedback wording is for still images ("Upload a closer photo"), never live camera commands.
+
+**Retained after capture:** the localiser (`plantLocalizer.js`), HSV discoloration coverage (only when the leaf
+segmentation is reliable), Plant.id identification, Gemini assessment, affected-area boxes, auto-save to My
+Collection, care tasks and weather scheduling. These are independent of the live camera.
+
+**Independent vs external.** PlantAid algorithms: guide geometry, image-quality metrics, discoloration coverage,
+care scheduling. External AI: Plant.id (species), Gemini (visible symptoms and possible causes).
+
+**Known limitations.** Quality thresholds are provisional and uncalibrated on real photos. The recommended distances
+have not been tested with physical devices. A distant photo that passes validation may still fail identification
+or yield an inconclusive health assessment; the app then suggests a closer or leaf close-up scan.

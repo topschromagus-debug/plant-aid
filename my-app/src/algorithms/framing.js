@@ -11,22 +11,20 @@
 // D = (W x f) / P with a known-size reference or depth sensing, which
 // regular browsers do not provide.)
 //
-// Decision rules (thresholds per profile/purpose from scanProfiles.js):
-//   no subject / unreliable detection      -> reposition
-//   F < minF                               -> too small  (move closer)
-//   F > maxF                               -> too large  (move farther)
-//   subject touches frame edge             -> cropped    (keep whole plant)
-//   centre offset > tolerance              -> off centre
-//   containment in guide too low           -> adjust
-//   otherwise                              -> ok
+// Used AFTER capture only (src/scan/stillAnalysis.js), as ADVISORY feedback on a captured or
+// uploaded photo. The plant box comes from a heuristic localiser, so these results produce warnings
+// ("the plant looks small, retake closer"), never a reason to block a photo or the shutter.
+// There is no live use: the camera preview shows a static guide and a recommended distance only.
 //
-// FeedbackStabilizer then requires several consecutive frames before the
-// displayed instruction changes, so the message does not flicker.
+// Decision rules (thresholds per profile/purpose from scanProfiles.js):
+//   no subject / unreliable detection      -> no framing claim at all
+//   F < minF   -> small     F > maxF -> large     subject touches frame edge -> cropped
+//   centre offset > tolerance -> off centre       containment too low -> adjust
 // ============================================================
 
 import { framingThresholds, guideRect } from './scanProfiles.js';
 
-export const FRAMING_VERSION = 'framing-1.0.0';
+export const FRAMING_VERSION = 'framing-2.0.0';
 
 export const FRAMING_CONFIG = {
   minReliability: 0.4, // below this the detection is "unreliable"
@@ -34,22 +32,6 @@ export const FRAMING_CONFIG = {
   minContainment: 0.8, // share of the subject box inside the guide
 };
 
-export const FEEDBACK_MESSAGES = {
-  no_subject: 'No clear plant detected. Point your camera at a single plant.',
-  unreliable: 'Adjust your camera position.',
-  too_small: 'Move closer to the plant.',
-  too_large: 'Move farther away.',
-  cropped: 'Keep the entire plant visible.',
-  off_center: 'Center your plant.',
-  adjust: 'Keep the plant inside the guide.',
-  detail: 'Move closer so the leaves are clearly visible.',
-  dark: 'Improve lighting.',
-  bright: 'Too much light. Reduce glare.',
-  blurry: 'Image is blurry.',
-  unsteady: 'Hold your camera steady.',
-  ready: 'Ready to capture.',
-  starting: 'Looking for your plant…',
-};
 
 function boxIntersectionArea(a, b) {
   const x1 = Math.max(a.x, b.x);
@@ -156,71 +138,4 @@ export function evaluateFraming({ subject, frameW, frameH, profileId = 'auto', p
     reliability: subject.reliability,
     competingSubjects: subject.competingSubjects || 0,
   };
-}
-
-/**
- * Pick the single most useful instruction for this frame.
- * @param {object} p
- * @param {object} p.framing   evaluateFraming() result
- * @param {'dark'|'bright'|null} [p.lighting]
- * @param {boolean|null} [p.blurry]    null = not measured this frame
- * @param {boolean|null} [p.unsteady]  null = not measured
- * @returns {string} a key of FEEDBACK_MESSAGES
- */
-export function pickFeedbackKey({ framing, lighting = null, blurry = null, unsteady = null }) {
-  if (!framing) return 'starting';
-  if (framing.state === 'no_subject') return lighting === 'dark' ? 'dark' : 'no_subject';
-  // Validation order: target -> size/containment/alignment -> lighting -> sharpness -> steadiness.
-  if (framing.state !== 'ok') return framing.state;
-  if (lighting) return lighting; // 'dark' | 'bright'
-  if (blurry) return 'blurry';
-  if (unsteady) return 'unsteady';
-  return 'ready';
-}
-
-/**
- * Consecutive-frame validation so instructions do not flicker.
- *   - a new instruction must persist `changeAfter` frames before it shows
- *   - "ready" must persist `readyAfter` frames
- *   - leaving "ready" needs `leaveReadyAfter` consecutive bad frames
- */
-export class FeedbackStabilizer {
-  constructor({ changeAfter = 3, readyAfter = 5, leaveReadyAfter = 3 } = {}) {
-    this.cfg = { changeAfter, readyAfter, leaveReadyAfter };
-    this.reset();
-  }
-
-  reset() {
-    this.shown = 'starting';
-    this.candidate = null;
-    this.run = 0;
-  }
-
-  /** Show `key` immediately (used when the tracked plant is lost: readiness must drop at once). */
-  force(key) {
-    this.shown = key;
-    this.candidate = key;
-    this.run = 1;
-  }
-
-  /** @returns {{ key:string, message:string, ready:boolean, readyFrames:number }} */
-  push(key) {
-    if (key === this.candidate) this.run += 1;
-    else { this.candidate = key; this.run = 1; }
-
-    if (key !== this.shown) {
-      const need = key === 'ready'
-        ? this.cfg.readyAfter
-        : this.shown === 'ready'
-          ? this.cfg.leaveReadyAfter
-          : this.cfg.changeAfter;
-      if (this.run >= need) this.shown = key;
-    }
-    return {
-      key: this.shown,
-      message: FEEDBACK_MESSAGES[this.shown] || '',
-      ready: this.shown === 'ready',
-      readyFrames: this.shown === 'ready' ? this.run : 0,
-    };
-  }
 }

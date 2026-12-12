@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "my-app/src/algorithms/framing.js": {
-    "mtime": 1797041099.8515334,
-    "seen": 1797041692.2193294,
-    "ast_hash": "ce012adec1f8b43c466608895679cf29",
+    "mtime": 1797042248.2051706,
+    "seen": 1797042791.5977361,
+    "ast_hash": "4ca609a869618526676e8c991de130ea",
     "semantic_hash": ""
   },
   "my-app/src/algorithms/growthAssessment.js": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "my-app/src/algorithms/imageQuality.js": {
-    "mtime": 1797040926.2362938,
-    "seen": 1797041692.2193432,
-    "ast_hash": "82b9d03e9d2b73203bc8ef1a90ea8a2b",
+    "mtime": 1797042228.1168342,
+    "seen": 1797042791.597751,
+    "ast_hash": "b802fea14ea825f0923d7feec251b6f1",
     "semantic_hash": ""
   },
   "my-app/src/algorithms/notificationPolicy.js": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "my-app/src/algorithms/scanProfiles.js": {
-    "mtime": 1797038151.6752892,
-    "seen": 1797039466.3301659,
-    "ast_hash": "c1a4052f192ed2c35a1ce5e6b74e9087",
+    "mtime": 1797042731.7210884,
+    "seen": 1797042791.597773,
+    "ast_hash": "5892339ea13a38824388f05ba379a67d",
     "semantic_hash": ""
   },
   "my-app/src/algorithms/weatherScheduling.js": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "my-app/src/components/CameraSheet.jsx": {
-    "mtime": 1797039172.9335442,
-    "seen": 1797039466.330176,
-    "ast_hash": "bf130feefa89ae6a72fc49658ea0d505",
+    "mtime": 1797042425.317113,
+    "seen": 1797042791.5977867,
+    "ast_hash": "309e9b8a73691bdbf51a83b8db752417",
     "semantic_hash": ""
   },
   "my-app/src/components/ErrorState.jsx": {
@@ -498,8 +498,8 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/Auth/Service/AuthContext.jsx": {
-    "mtime": 1797041649.1107175,
-    "seen": 1797041692.219612,
+    "mtime": 1797042731.532647,
+    "seen": 1797042791.5980237,
     "ast_hash": "178974fa21c689dbb810688547998809",
     "semantic_hash": ""
   },
@@ -1596,27 +1596,15 @@
     "semantic_hash": ""
   },
   "my-app/src/scan/LiveScanner.jsx": {
-    "mtime": 1797040824.090552,
-    "seen": 1797041692.2207434,
-    "ast_hash": "4acd051126d67e0702b44bc7fc9c2d80",
+    "mtime": 1797042171.4725413,
+    "seen": 1797042791.5988653,
+    "ast_hash": "8edbd09c99451710cb7d8424e8dbde09",
     "semantic_hash": ""
   },
   "my-app/src/scan/QualityReport.jsx": {
-    "mtime": 1797038151.7653134,
-    "seen": 1797039466.3311489,
-    "ast_hash": "d16798b566803a5d10e01886d890e4e5",
-    "semantic_hash": ""
-  },
-  "my-app/src/scan/frameAnalyzer.js": {
-    "mtime": 1797041322.7608051,
-    "seen": 1797041692.2208254,
-    "ast_hash": "74e750b41740fd6119ed9a714a4c5fdf",
-    "semantic_hash": ""
-  },
-  "my-app/src/scan/scanWorker.js": {
-    "mtime": 1797038151.7834072,
-    "seen": 1797039466.331165,
-    "ast_hash": "32f3c93c2a8e5079612247fe7912296f",
+    "mtime": 1797042425.315099,
+    "seen": 1797042791.5988696,
+    "ast_hash": "dd9af154a24f974f301c38d7e628392d",
     "semantic_hash": ""
   },
   "my-app/src/scan/stillAnalysis.js": {
@@ -1752,15 +1740,9 @@
     "semantic_hash": ""
   },
   "my-app/tests/cvAlgorithms.test.js": {
-    "mtime": 1797040755.0833085,
-    "seen": 1797041692.2225497,
-    "ast_hash": "0b411cdc834bc7f2746d9a9436871f78",
-    "semantic_hash": ""
-  },
-  "my-app/tests/frameAnalyzer.test.js": {
-    "mtime": 1797039123.5150151,
-    "seen": 1797039466.3312945,
-    "ast_hash": "371615b63212f87dba9d02fc418cc87f",
+    "mtime": 1797042314.7432597,
+    "seen": 1797042791.5990143,
+    "ast_hash": "b60e117bb74c46d413c915f711e50fde",
     "semantic_hash": ""
   },
   "my-app/tests/geminiModels.test.js": {
@@ -1848,9 +1830,9 @@
     "semantic_hash": ""
   },
   "my-app/docs/ALGORITHMS.md": {
-    "mtime": 1797041649.3935,
-    "seen": 1797041692.2227328,
-    "ast_hash": "555f8219bb86b243e25816f7c95267e1",
+    "mtime": 1797042731.7218113,
+    "seen": 1797042791.5991368,
+    "ast_hash": "e914075b22fdc27393a63d9ecc7133b0",
     "semantic_hash": ""
   },
   "my-app/docs/DEPLOYMENT.md": {
@@ -2070,9 +2052,9 @@
     "semantic_hash": ""
   },
   "my-app/src/scan/scanUi.js": {
-    "mtime": 1797040761.272967,
-    "seen": 1797041692.2222047,
-    "ast_hash": "442f5e1d7de9e421b644eb51492f0f66",
+    "mtime": 1797042171.473544,
+    "seen": 1797042791.5988827,
+    "ast_hash": "0b17a5f166a549c7560835c7db7fd882",
     "semantic_hash": ""
   },
   "my-app/src/scan/useScannerViewMode.js": {
@@ -2136,9 +2118,9 @@
     "semantic_hash": ""
   },
   "my-app/tests/scannerViewport.test.js": {
-    "mtime": 1797039209.4818823,
-    "seen": 1797039466.3313375,
-    "ast_hash": "ed32a84d32b1ee40e7d6bfd436527c30",
+    "mtime": 1797042361.5674193,
+    "seen": 1797042791.5990899,
+    "ast_hash": "d0ef04c8668d947ec4856cfb13e57335",
     "semantic_hash": ""
   },
   "my-app/crawl-results.txt": {
@@ -2339,18 +2321,6 @@
     "ast_hash": "6bd7cfda9744514f4125b5c3108d49f6",
     "semantic_hash": ""
   },
-  "my-app/scripts/eval-guidance.mjs": {
-    "mtime": 1797041491.244842,
-    "seen": 1797041692.2192993,
-    "ast_hash": "1a8856db25672aa653fabbffc34b95b5",
-    "semantic_hash": ""
-  },
-  "my-app/scripts/repro-distance.mjs": {
-    "mtime": 1797040478.4518356,
-    "seen": 1797041692.219313,
-    "ast_hash": "26b613eb6f0c22af24c24ae81e7f4484",
-    "semantic_hash": ""
-  },
   "my-app/src/pages/DashboardToday/components/SeeMoreToggle.jsx": {
     "mtime": 1797041519.5574703,
     "seen": 1797041692.2196436,
@@ -2358,9 +2328,15 @@
     "semantic_hash": ""
   },
   "my-app/tests/distanceGuidance.test.js": {
-    "mtime": 1797040926.278194,
-    "seen": 1797041692.2225554,
-    "ast_hash": "a414d780db674370b46a26a17ddddcfe",
+    "mtime": 1797042348.7202263,
+    "seen": 1797042791.5990186,
+    "ast_hash": "f291e271285251344243cd586704305e",
+    "semantic_hash": ""
+  },
+  "my-app/tests/staticScanner.test.js": {
+    "mtime": 1797042491.9169683,
+    "seen": 1797042791.5990949,
+    "ast_hash": "1d0b899a470f3343ef566390060a3be2",
     "semantic_hash": ""
   },
   "my-app/package-lock.json": {

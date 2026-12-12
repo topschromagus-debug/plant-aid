@@ -150,8 +150,7 @@ export default function CameraSheet({ onClose, entry = 'camera' }) {
       }
     } catch (err) {
       if (err?.name === 'ScanQualityError') {
-        setQualityError(err);
-        setPreview('');
+        setQualityError(err); // the rejected photo stays visible so the user can see what was wrong
       } else {
         console.error('Quick scan error:', err);
         setScanError(err?.message || 'Scan failed. Please try again.');
@@ -311,7 +310,13 @@ export default function CameraSheet({ onClose, entry = 'camera' }) {
             </div>
           )}
           {scanning && <ScanningState preview={preview} />}
-          <QualityReport error={qualityError} onRetake={() => { setQualityError(null); handleReset(); }} onDismiss={() => setQualityError(null)} />
+          <QualityReport
+            error={qualityError}
+            photoUrl={qualityError ? preview : null}
+            onRetake={() => { setQualityError(null); handleReset(); }}
+            onUpload={() => { setQualityError(null); fileRef.current?.click(); }}
+            onDismiss={() => { setQualityError(null); handleReset(); }}
+          />
 
           {scanError && !scanning && (
             <ErrorState message={scanError} onRetry={handleReset} />

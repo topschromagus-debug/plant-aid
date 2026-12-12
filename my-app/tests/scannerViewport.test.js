@@ -6,8 +6,8 @@ import {
 } from '../src/algorithms/viewport.js';
 import { SCAN_PROFILES, PROFILE_ORDER, guideRect, framingThresholds } from '../src/algorithms/scanProfiles.js';
 import { buildAttempts, openCamera, classifyCameraError, isMirroredTrack, CAMERA_ERROR_KINDS } from '../src/scan/camera.js';
-import { guideTone, analysisMatches } from '../src/scan/scanUi.js';
-import { createFrameAnalyzer } from '../src/scan/frameAnalyzer.js';
+import { locatePlant } from '../src/algorithms/plantLocalizer.js';
+import { evaluateFraming } from '../src/algorithms/framing.js';
 import { texturedBg, drawPlant } from './helpers/synth.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
@@ -171,11 +171,11 @@ test('profile validation parameters follow the profile, not just the guide', () 
 test('the same plant is judged differently depending on the selected profile', () => {
   const W = 192, H = 256;
   const img = drawPlant(texturedBg(W, H, [170, 165, 155], 10), { cx: W / 2, cy: H / 2, rx: 30, ry: 40 });
-  const run = (profileId) => { const a = createFrameAnalyzer(); let out; for (let i = 0; i < 10; i++) out = a.analyze({ image: img, frameW: 768, frameH: 1024, profileId, purposeId: 'identify' }); return out; };
+  const subject = locatePlant(img, { maxDim: 128 });
+  const run = (profileId) => evaluateFraming({ subject, frameW: 768, frameH: 1024, profileId, purposeId: 'identify' });
   const small = run('small');
   const large = run('large');
-  assert.notEqual(small.framing.F, large.framing.F, 'occupancy is measured against the profile guide');
-  assert.deepEqual(small.frame, { w: 768, h: 1024 });
+  assert.notEqual(small.F, large.F, 'occupancy is measured against the profile guide');
   assert.equal(large.profileId, 'large');
 });
 
@@ -246,53 +246,5 @@ test('mirroring only applies to front cameras', () => {
 
 // ── guide state ───────────────────────────────────────────
 
-test('the guide state comes from real validation results', () => {
-  const fb = (key, ready = false) => ({ feedback: { key, ready } });
-  assert.equal(guideTone(null), 'neutral');
-  assert.equal(guideTone(fb('no_subject')), 'neutral');
-  assert.equal(guideTone(fb('too_small')), 'warning');
-  assert.equal(guideTone(fb('off_center')), 'warning');
-  assert.equal(guideTone(fb('dark')), 'error');
-  assert.equal(guideTone(fb('blurry')), 'error');
-  assert.equal(guideTone(fb('ready', true)), 'success');
-});
-
-test('a result computed for another layout is not drawn on this one', () => {
-  const a = { frame: { w: 800, h: 600 }, profileId: 'medium' };
-  assert.equal(analysisMatches(a, { frameW: 800, frameH: 600, profileId: 'medium' }), true);
-  assert.equal(analysisMatches(a, { frameW: 600, frameH: 800, profileId: 'medium' }), false);
-  assert.equal(analysisMatches(a, { frameW: 800, frameH: 600, profileId: 'tall' }), false);
-  assert.equal(analysisMatches(null, { frameW: 1, frameH: 1, profileId: 'x' }), false);
-});
-
 // ── capture gating + unrelated objects ────────────────────
 
-import { captureGate } from '../src/scan/scanUi.js';
-import { solid } from './helpers/synth.js';
-
-test('capture is allowed only when every live check passes', () => {
-  assert.equal(captureGate({ live: false, feedback: null }).enabled, false);
-  assert.equal(captureGate({ live: true, feedback: null }).enabled, false);
-  assert.equal(captureGate({ live: true, feedback: { key: 'no_subject', ready: false, message: 'No plant detected.' } }).reason, 'No plant detected.');
-  assert.equal(captureGate({ live: true, feedback: { key: 'too_small', ready: false, message: 'Move closer to the plant.' } }).enabled, false);
-  assert.equal(captureGate({ live: true, feedback: { key: 'blurry', ready: false, message: 'Image is blurry.' } }).enabled, false);
-  assert.equal(captureGate({ live: true, feedback: { key: 'ready', ready: true, message: 'Ready to capture.' } }).enabled, true);
-  // an analysis already running blocks duplicate requests even when the view is ready
-  assert.equal(captureGate({ live: true, busy: true, feedback: { key: 'ready', ready: true } }).enabled, false);
-});
-
-test('a non-plant object is never reported as ready, however well it is framed', () => {
-  const W = 192, H = 256;
-  const a = createFrameAnalyzer();
-  // a bright red object, well centred and well sized: no vegetation colour
-  const obj = drawPlant(texturedBg(W, H, [170, 165, 155], 10), { cx: W / 2, cy: H / 2, rx: 48, ry: 64, color: [200, 40, 40] });
-  let out;
-  for (let i = 0; i < 12; i++) out = a.analyze({ image: obj, frameW: W * 4, frameH: H * 4, profileId: 'medium', purposeId: 'identify' });
-  assert.equal(out.feedback.ready, false);
-  assert.equal(out.subject.found, false);
-  assert.equal(captureGate({ live: true, feedback: out.feedback }).enabled, false);
-  // and an empty scene
-  const b = createFrameAnalyzer();
-  for (let i = 0; i < 8; i++) out = b.analyze({ image: solid(W, H, [120, 120, 120]), frameW: W * 4, frameH: H * 4, profileId: 'medium', purposeId: 'identify' });
-  assert.equal(out.feedback.key, 'no_subject');
-});

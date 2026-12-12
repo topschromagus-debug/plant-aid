@@ -4,43 +4,38 @@ import {
   MdClose, MdCheckCircle, MdFlipCameraAndroid, MdPhotoCamera, MdUploadFile, MdTune, MdFullscreen, MdFullscreenExit, MdKeyboardArrowDown,
 } from 'react-icons/md';
 import {
-  SCAN_PROFILES, SCAN_PURPOSES, LARGE_PLANT_STEPS, ANGLE_GUIDES, guideRect, devicePitchGuidance, framingThresholds,
+  SCAN_PROFILES, SCAN_PURPOSES, LARGE_PLANT_STEPS, ANGLE_GUIDES, guideRect, devicePitchGuidance, recommendedDistanceLabel,
 } from '../algorithms/scanProfiles';
-import { computePlacement, resolveFit, cropRect, overlayBoxStyle, visibleAspectChanged } from '../algorithms/viewport';
-import { createFrameAnalyzer } from './frameAnalyzer';
+import { computePlacement, resolveFit, cropRect, overlayBoxStyle } from '../algorithms/viewport';
 import { openCamera, listVideoInputs, isMirroredTrack, classifyCameraError } from './camera';
-import { guideTone, analysisMatches, captureGate, isStaleResult, TONE_CLASSES, TONE_PILL } from './scanUi';
+import { canCapture } from './scanUi';
 import { PurposePicker, ShapePicker, ViewModePicker, AnglePicker, SectionTitle, ShapeIcon } from './ScanSettings';
 import CameraError from './CameraError';
 
-const STALE_MS = 2000;              // an analysis older than this is discarded
-const INFLIGHT_WATCHDOG_MS = 4000;  // a worker that has not answered for this long is considered stalled
-const SCAN_DEBUG = import.meta.env.DEV && typeof window !== 'undefined' && /[?&]scanDebug=1/.test(window.location.search);
-const ANALYSIS_DIM = 256;          // long edge of the frame sent for analysis
-const FRAME_INTERVAL_MS = 220;     // ≈4–5 analysed frames per second; never one API call per frame
 const MAX_BATCH = 9;
 const MIN_BATCH = 3;
 const CAPTURE_DIM = 1600;          // long edge of the saved photo
 const IS_MOBILE = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 
 /**
- * Live camera with plant detection, an adaptive scanning guide and quality feedback.
+ * Camera with a STATIC, predefined scanning guide. There is no live plant detection, tracking,
+ * distance estimation or capture gating: the camera is a normal camera, and the captured photo is
+ * validated afterwards (src/scan/stillAnalysis.js, src/algorithms/imageQuality.js).
  *
  * Architecture (see src/algorithms/viewport.js):
  *  - The CAMERA VIEWPORT fills the screen. The <video> is positioned explicitly
  *    (contain or cover), never stretched.
- *  - The SCANNING GUIDE is a separate overlay computed for the *visible* part of
- *    the camera feed and the selected plant shape. Changing the shape only
- *    changes the overlay and the validation limits: the stream is not restarted
- *    and the video is not zoomed.
- *  - Analysis, guide and the captured photo all use the same visible region.
+ *  - The SCANNING GUIDE is a separate overlay computed for the *visible* part of the camera feed
+ *    and the selected plant shape. It only changes when the shape or the visible area changes.
+ *    Changing the shape does not restart the stream or zoom the video.
+ *  - The captured photo is exactly the visible region, at native resolution.
  *
- * All analysis runs locally (Web Worker). Nothing is uploaded until the user
- * confirms; no network call happens per frame.
+ * The recommended distance shown to the user comes from the profile configuration. It is a
+ * recommendation, not a measurement.
  *
  * Props
  *  - onComplete(files, meta)  onClose()  onFallback() = "upload a photo instead"
- *  - multi                    collect several photos (3–9, or the large-plant sequence)
+ *  - multi                    collect several photos (3-9, or the large-plant sequence)
  *  - initialProfile / initialPurpose
  *  - viewMode / onViewModeChange   'auto' | 'fit' | 'fill' (optional; persisted by the parent)
  *  - onProfileChange(id)           the user picked a plant shape (parent may remember it)
@@ -59,7 +54,6 @@ export default function LiveScanner({
 
   const [phase, setPhase] = useState('starting'); // starting | live | error
   const [error, setError] = useState(null);
-  const [analysis, setAnalysis] = useState(null);
   const [batch, setBatch] = useState([]); // [{ file, url }]
   const [angleId, setAngleId] = useState('front');
   const [beta, setBeta] = useState(null);
@@ -69,40 +63,18 @@ export default function LiveScanner({
   const [mirrored, setMirrored] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [immersive, setImmersive] = useState(false);
-  const [nudge, setNudge] = useState(null);
 
   const rootRef = useRef(null);
   const stageRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-  const workerRef = useRef(null);
-  const localAnalyzerRef = useRef(null);
-  const workCanvasRef = useRef(null);
-  const timerRef = useRef(null);
-  const inFlightRef = useRef(false);
-  const inFlightSinceRef = useRef(0);
-  // Bumped whenever the camera session, profile, purpose or visible aspect changes. Every frame
-  // sent to the analyzer carries the epoch it was captured in; a reply from an older epoch is
-  // discarded, so an obsolete result can never become the instruction on screen.
-  const epochRef = useRef(0);
   const startIdRef = useRef(0);
-  const lastAspectRef = useRef(null);
-  const settingsRef = useRef({ profileId, purposeId });
   const placementRef = useRef(null);
   const optsRef = useRef({ facing: 'environment', deviceId: null });
   const batchRef = useRef([]);
-  const nudgeTimerRef = useRef(null);
   const capturingRef = useRef(false);
   const aliveRef = useRef(true);
 
-  useEffect(() => { settingsRef.current = { profileId, purposeId }; }, [profileId, purposeId]);
-
-  // A measurement older than STALE_MS is no longer evidence: drop it (and any "Ready") instead of
-  // leaving an outdated instruction on screen if frames stop arriving.
-  useEffect(() => {
-    const id = setInterval(() => setAnalysis((a) => (a && isStaleResult({ resultEpoch: 0, currentEpoch: 0, receivedAt: a.t, maxAgeMs: STALE_MS }) ? null : a)), 500);
-    return () => clearInterval(id);
-  }, []);
   useEffect(() => { batchRef.current = batch; }, [batch]);
 
   const profile = SCAN_PROFILES[profileId];
@@ -131,73 +103,8 @@ export default function LiveScanner({
     return () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
-  // ── analysis loop ────────────────────────────────────────
-  const handleResult = useCallback((out, epoch) => {
-    if (isStaleResult({ resultEpoch: epoch, currentEpoch: epochRef.current })) return; // belongs to an earlier session/config
-    inFlightRef.current = false;
-    if (aliveRef.current) setAnalysis({ ...out, t: Date.now() });
-  }, []);
-
-  const analyzerReset = useCallback(() => {
-    epochRef.current += 1;
-    workerRef.current?.postMessage({ type: 'reset' });
-    localAnalyzerRef.current?.reset();
-    inFlightRef.current = false;
-    lastAspectRef.current = null;
-    setAnalysis(null);
-  }, []);
-
-  const tickRef = useRef(null);
-  const tick = useCallback(() => {
-    timerRef.current = setTimeout(() => tickRef.current?.(), FRAME_INTERVAL_MS);
-    const video = videoRef.current;
-    const pl = placementRef.current;
-    if (inFlightRef.current && Date.now() - inFlightSinceRef.current > INFLIGHT_WATCHDOG_MS) inFlightRef.current = false; // worker stalled
-    if (!video || video.readyState < 2 || !video.videoWidth || !pl || inFlightRef.current || document.hidden) return;
-
-    // Analyse exactly what the user sees: the visible region of the frame.
-    const c = cropRect(pl.visible, { w: video.videoWidth, h: video.videoHeight });
-    const aspect = c.w / c.h;
-    if (lastAspectRef.current != null && visibleAspectChanged(lastAspectRef.current, aspect)) {
-      epochRef.current += 1;
-      workerRef.current?.postMessage({ type: 'reset' });
-      localAnalyzerRef.current?.reset();
-    }
-    lastAspectRef.current = aspect;
-
-    const scale = Math.min(1, ANALYSIS_DIM / Math.max(c.w, c.h));
-    const w = Math.max(16, Math.round(c.w * scale));
-    const h = Math.max(16, Math.round(c.h * scale));
-    let canvas = workCanvasRef.current;
-    if (!canvas) canvas = workCanvasRef.current = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, w, h);
-    const { data } = ctx.getImageData(0, 0, w, h);
-    const { profileId: pf, purposeId: pu } = settingsRef.current;
-    const epoch = epochRef.current;
-    const msg = { type: 'frame', id: epoch, width: w, height: h, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu };
-
-    inFlightRef.current = true;
-    inFlightSinceRef.current = Date.now();
-    if (workerRef.current) {
-      workerRef.current.postMessage({ ...msg, buffer: data.buffer }, [data.buffer]);
-    } else {
-      try {
-        handleResult(localAnalyzerRef.current.analyze({ image: { data, width: w, height: h }, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu }), epoch);
-      } catch {
-        inFlightRef.current = false;
-      }
-    }
-  }, [handleResult]);
-
-  useEffect(() => { tickRef.current = tick; }, [tick]);
-
   // ── camera lifecycle ─────────────────────────────────────
   const stopStream = useCallback(() => {
-    clearTimeout(timerRef.current);
-    timerRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -225,9 +132,7 @@ export default function LiveScanner({
       video.srcObject = stream;
       await video.play().catch(() => {});
       setVideoSize({ w: video.videoWidth, h: video.videoHeight });
-      analyzerReset();
       setPhase('live');
-      timerRef.current = setTimeout(tick, FRAME_INTERVAL_MS);
       // Labels and the full list are only available after permission was granted.
       const list = await listVideoInputs(media);
       if (aliveRef.current && myId === startIdRef.current) {
@@ -239,27 +144,10 @@ export default function LiveScanner({
       setError(classifyCameraError(err, { hasMediaDevices: true, secure: window.isSecureContext, host: window.location.origin }));
       setPhase('error');
     }
-  }, [stopStream, tick, analyzerReset]);
+  }, [stopStream]);
 
   useEffect(() => {
     aliveRef.current = true;
-    try {
-      const worker = new Worker(new URL('./scanWorker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = (e) => {
-        if (e.data.type === 'result') handleResult(e.data.out, e.data.id);
-        else if (e.data.id === epochRef.current) inFlightRef.current = false;
-      };
-      worker.onerror = () => {
-        // Worker failed to load (e.g. blocked): continue on the main thread.
-        worker.terminate();
-        workerRef.current = null;
-        localAnalyzerRef.current = createFrameAnalyzer();
-        inFlightRef.current = false;
-      };
-      workerRef.current = worker;
-    } catch {
-      localAnalyzerRef.current = createFrameAnalyzer();
-    }
     // Deferred a tick so a StrictMode double-mount never opens the camera twice.
     const startTimer = setTimeout(() => startStream({}, { initial: true }), 0);
 
@@ -268,8 +156,6 @@ export default function LiveScanner({
     video?.addEventListener('loadedmetadata', syncSize);
     video?.addEventListener('resize', syncSize); // fires when the phone rotates and the frame size changes
 
-    const onVisibility = () => { clearTimeout(timerRef.current); if (!document.hidden && streamRef.current) timerRef.current = setTimeout(tick, FRAME_INTERVAL_MS); };
-    document.addEventListener('visibilitychange', onVisibility);
     const onOrient = (e) => { if (Number.isFinite(e.beta)) setBeta(e.beta); };
     window.addEventListener('deviceorientation', onOrient);
     const onFs = () => setImmersive(!!document.fullscreenElement);
@@ -280,13 +166,9 @@ export default function LiveScanner({
     return () => {
       aliveRef.current = false;
       clearTimeout(startTimer);
-      clearTimeout(nudgeTimerRef.current);
       stopStream();
-      workerRef.current?.terminate();
-      workerRef.current = null;
       video?.removeEventListener('loadedmetadata', syncSize);
       video?.removeEventListener('resize', syncSize);
-      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('deviceorientation', onOrient);
       document.removeEventListener('fullscreenchange', onFs);
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -295,12 +177,6 @@ export default function LiveScanner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Changing plant shape or purpose never touches the camera: it only forgets
-  // the stabiliser history so a stale instruction is not shown for the new guide.
-  useEffect(() => {
-    if (streamRef.current) analyzerReset();
-  }, [profileId, purposeId, analyzerReset]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -339,7 +215,7 @@ export default function LiveScanner({
   const capture = useCallback(() => {
     const video = videoRef.current;
     const pl = placementRef.current;
-    if (!video?.videoWidth || !pl || capturingRef.current) return;
+    if (!video?.videoWidth || !pl || capturingRef.current || busy) return;
     capturingRef.current = true; // one capture at a time
     const c = cropRect(pl.visible, { w: video.videoWidth, h: video.videoHeight });
     const scale = Math.min(1, CAPTURE_DIM / Math.max(c.w, c.h));
@@ -358,7 +234,7 @@ export default function LiveScanner({
         onComplete([file], { profileId, purposeId, mode: 'capture' });
       }
     }, 'image/jpeg', 0.9);
-  }, [multi, onComplete, profileId, purposeId, stopStream]);
+  }, [multi, busy, onComplete, profileId, purposeId, stopStream]);
 
   const finishBatch = () => {
     stopStream();
@@ -372,24 +248,11 @@ export default function LiveScanner({
 
   // ── derived UI ───────────────────────────────────────────
   const live = phase === 'live';
-  const matches = crop ? analysisMatches(analysis, { frameW: crop.w, frameH: crop.h, profileId }) : false;
-  const fb = matches ? analysis?.feedback : null;
-  const tone = guideTone(matches ? analysis : null);
-  const ready = !!fb?.ready;
-  const gate = captureGate({ live, feedback: fb, busy });
-  const message = live ? (nudge || fb?.message || 'Looking for your plant…') : '';
-  const tryCapture = () => {
-    if (gate.enabled) { capture(); return; }
-    if (!live || busy) return;
-    setNudge(`Not ready yet: ${gate.reason}`);
-    clearTimeout(nudgeTimerRef.current);
-    nudgeTimerRef.current = setTimeout(() => setNudge(null), 2500);
-  };
-  const guide = useMemo(() => {
-    if (!crop) return null;
-    return matches ? analysis.guide : guideRect(profileId, crop.w, crop.h);
-  }, [crop, matches, analysis, profileId]);
-  const th = framingThresholds(profileId, purposeId);
+  const frameReady = live && videoSize.w > 0 && videoSize.h > 0;
+  // The ONLY conditions on capturing: the camera has a frame, nothing is being processed and the
+  // batch is not full. Plant detection, framing and distance never gate the shutter.
+  const captureAllowed = canCapture({ frameReady, busy, batchFull: multi && batch.length >= MAX_BATCH });
+  const guide = useMemo(() => (crop ? guideRect(profileId, crop.w, crop.h) : null), [crop, profileId]);
   const tilt = needsAngles ? devicePitchGuidance(angleId, beta) : { available: false };
   const angle = ANGLE_GUIDES.find((a) => a.id === angleId);
   const minNeeded = isLarge ? 2 : MIN_BATCH;
@@ -427,7 +290,7 @@ export default function LiveScanner({
           }}
         />
 
-        {/* scanning guide + plant box, in the coordinate system of the visible region */}
+        {/* static scanning guide in the coordinate system of the visible region */}
         {live && display && guide && (
           <div
             aria-hidden="true"
@@ -436,44 +299,11 @@ export default function LiveScanner({
           >
             <div
               data-testid="scan-guide"
-              data-tone={tone}
               data-profile={profileId}
-              className={`absolute rounded-2xl border-2 transition-[left,top,width,height,border-color,box-shadow] duration-300 motion-reduce:transition-none ${TONE_CLASSES[tone]} ${tone === 'success' ? 'shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]' : 'shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]'}`}
+              className="absolute rounded-2xl border-2 border-white/85 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)] transition-[left,top,width,height] duration-300 motion-reduce:transition-none"
               style={overlayBoxStyle(guide, mirrored)}
             />
-            {matches && analysis.subject?.found && (
-              <div
-                data-testid="plant-box"
-                className={`absolute rounded-lg border-2 ${ready ? 'border-emerald-300' : 'border-sky-300'}`}
-                style={overlayBoxStyle(analysis.subject.bbox, mirrored)}
-              />
-            )}
-            {SCAN_DEBUG && matches && analysis.diag?.rawBbox && (
-              <div className="absolute border border-dashed border-fuchsia-400" style={overlayBoxStyle(analysis.diag.rawBbox, mirrored)} />
-            )}
           </div>
-        )}
-
-        {SCAN_DEBUG && live && (
-          <pre
-            data-testid="scan-debug"
-            className="pointer-events-none absolute bottom-24 left-2 z-30 max-w-[92%] overflow-hidden rounded bg-black/80 p-2 text-[10px] leading-tight text-lime-200"
-          >
-            {JSON.stringify({
-              profile: profileId,
-              purpose: purposeId,
-              view: viewMode,
-              fit,
-              mirrored,
-              videoSize,
-              stage: { w: Math.round(stage.w), h: Math.round(stage.h) },
-              visibleCrop: crop && { x: Math.round(crop.x), y: Math.round(crop.y), w: Math.round(crop.w), h: Math.round(crop.h) },
-              guide: guide && { x: +guide.x.toFixed(3), y: +guide.y.toFixed(3), w: +guide.w.toFixed(3), h: +guide.h.toFixed(3) },
-              matches,
-              analysedAt: analysis ? new Date(analysis.t).toISOString().slice(11, 23) : null,
-              diag: analysis?.diag,
-            }, (k, v) => (typeof v === 'number' ? +v.toFixed(3) : v), 1)}
-          </pre>
         )}
 
         {/* top bar */}
@@ -510,20 +340,13 @@ export default function LiveScanner({
           </div>
         </div>
 
-        {/* live instruction */}
+        {/* static instructions for the selected plant shape */}
         {live && (
           <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.75rem)] z-10 flex flex-col items-center gap-1.5 px-3">
-            <p
-              aria-live="polite"
-              role="status"
-              data-testid="scan-message"
-              className={`max-w-full rounded-full px-4 py-1.5 text-center text-sm font-semibold shadow-lg ${TONE_PILL[tone]}`}
-            >
-              {message}
+            <p data-testid="scan-distance" className="max-w-full rounded-full bg-black/65 px-4 py-1.5 text-center text-sm font-semibold text-white shadow-lg">
+              {recommendedDistanceLabel(profileId)}
             </p>
-            {matches && analysis.instructions?.length > 0 && !ready && tone !== 'success' && analysis.instructions[0] !== message && (
-              <p className="max-w-full rounded-full bg-black/70 px-3 py-1 text-center text-xs text-white">{analysis.instructions[0]}</p>
-            )}
+            <p data-testid="scan-hint" className="max-w-full rounded-full bg-black/55 px-3 py-1 text-center text-xs text-white">{profile.checklist[0]}</p>
             {tilt.available && tilt.message && !tilt.ok && (
               <p className="max-w-full rounded-full bg-black/70 px-3 py-1 text-center text-xs text-amber-200">{tilt.message}</p>
             )}
@@ -568,14 +391,13 @@ export default function LiveScanner({
               <button
                 type="button"
                 data-testid="capture"
-                data-ready={gate.enabled ? 'true' : 'false'}
-                onClick={tryCapture}
-                disabled={!live || busy || (multi && batch.length >= MAX_BATCH)}
-                aria-disabled={!gate.enabled}
-                aria-label={gate.enabled ? (multi ? 'Take photo and add to the set' : 'Take photo') : `Capture unavailable. ${gate.reason ?? ''}`}
-                className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border-4 bg-white transition active:scale-90 disabled:opacity-40 ${gate.enabled ? '' : 'opacity-50'} ${tone === 'success' ? 'border-emerald-400' : tone === 'error' ? 'border-red-400' : tone === 'warning' ? 'border-amber-300' : 'border-white/70'}`}
+                data-enabled={captureAllowed ? 'true' : 'false'}
+                onClick={capture}
+                disabled={!captureAllowed}
+                aria-label={multi ? 'Take photo and add to the set' : 'Take photo'}
+                className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border-4 border-white/70 bg-white transition active:scale-90 disabled:opacity-40"
               >
-                <MdPhotoCamera className={`text-[32px] ${ready ? 'text-emerald-600' : 'text-zinc-700'}`} aria-hidden="true" />
+                <MdPhotoCamera className="text-[32px] text-zinc-700" aria-hidden="true" />
               </button>
 
               {multi ? (
@@ -601,25 +423,18 @@ export default function LiveScanner({
             <SectionTitle>Plant shape</SectionTitle>
             <ShapePicker value={profileId} onChange={pickShape} />
             <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{profile.positioning}</p>
-            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Target: the plant fills {th.minF}–{th.maxF}% of the guide. Centre tolerance {Math.round(th.alignTolerance * 100)}%. {th.requireWholePlant ? 'The whole plant must be visible.' : 'Part of the plant may leave the frame.'}
-            </p>
+          </section>
+          <section data-testid="scan-guidance">
+            <SectionTitle>Scanning guide</SectionTitle>
+            <p className="text-sm font-semibold">{recommendedDistanceLabel(profileId)}</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-zinc-700 dark:text-zinc-200">
+              {profile.checklist.map((t) => <li key={t}>{t}</li>)}
+              <li>{profile.lighting}</li>
+            </ul>
+            <p className="mt-2 text-[10px] text-zinc-500 dark:text-zinc-400">Distances are recommendations, not measurements. If the camera cannot focus, adjust your position until the leaves look sharp.</p>
           </section>
           <section><SectionTitle>Camera view</SectionTitle><ViewModePicker mode={viewMode} onMode={setViewMode} immersive={immersive} onToggleImmersive={toggleImmersive} /></section>
           {needsAngles && <section><SectionTitle>Camera angle</SectionTitle><AnglePicker value={angleId} onChange={setAngleId} text={angle.text} /></section>}
-          <section aria-live="polite">
-            <SectionTitle>Live check</SectionTitle>
-            {live && matches && analysis.framing ? (
-              <ul className="space-y-1 text-xs text-zinc-700 dark:text-zinc-200">
-                <li>{Number.isFinite(analysis.framing.F) ? `Plant fills ${Math.round(analysis.framing.F)}% of the guide (aim ${analysis.framing.minF}–${analysis.framing.maxF}%).` : 'No plant measured yet.'}</li>
-                <li>Image quality: {analysis.qualityStatus}</li>
-                {analysis.instructions?.map((t) => <li key={t}>{t}</li>)}
-              </ul>
-            ) : (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">{live ? 'Looking for your plant…' : 'Waiting for the camera.'}</p>
-            )}
-            <p className="mt-2 text-[10px] text-zinc-500 dark:text-zinc-400">The percentage compares the plant with the guide on screen. It is not a distance.</p>
-          </section>
         </aside>
       )}
 
@@ -643,6 +458,11 @@ export default function LiveScanner({
               <SectionTitle>Plant shape</SectionTitle>
               <ShapePicker value={profileId} onChange={pickShape} />
               <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{profile.positioning}</p>
+              <p className="mt-2 text-sm font-semibold">{recommendedDistanceLabel(profileId)}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-zinc-700 dark:text-zinc-200">
+                {profile.checklist.map((t) => <li key={t}>{t}</li>)}
+              </ul>
+              <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">A recommendation, not a measurement.</p>
             </section>
             <section><SectionTitle>Camera view</SectionTitle><ViewModePicker mode={viewMode} onMode={setViewMode} immersive={immersive} onToggleImmersive={() => { toggleImmersive(); setSheet(false); }} /></section>
             {needsAngles && <section><SectionTitle>Camera angle</SectionTitle><AnglePicker value={angleId} onChange={setAngleId} text={angle.text} /></section>}

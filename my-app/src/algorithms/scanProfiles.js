@@ -9,7 +9,7 @@
 // the algorithms.
 // ============================================================
 
-export const SCAN_CONFIG_VERSION = 'profiles-1.0.0';
+export const SCAN_CONFIG_VERSION = 'profiles-2.0.0';
 
 /**
  * Per-profile guide + validation configuration (all PROVISIONAL, see docs/ALGORITHMS.md).
@@ -24,13 +24,24 @@ export const SCAN_CONFIG_VERSION = 'profiles-1.0.0';
  *   alignFactor     multiplies the purpose's alignment tolerance (profile-specific tolerance)
  *   requireWhole    false: touching the frame edge is not a "cropped" failure
  *   positioning     the recommended positioning instruction shown to the user
+ *   distance        RECOMMENDED camera distance {min,max} in cm and a display label. This is a
+ *                   usability guideline, NOT a measurement: the app cannot know the real distance,
+ *                   and these values have not been validated on devices yet (docs/ALGORITHMS.md).
+ *   checklist       short, static instructions shown with the guide
+ *   lighting        recommended lighting
+ *   visibleParts    what should be visible in the photo
+ *   quality         post-capture validation overrides for this profile (see imageQuality.js)
  */
 export const SCAN_PROFILES = {
   auto: {
     id: 'auto',
     label: 'Automatic',
-    hint: 'The guide follows the shape of your plant.',
-    positioning: 'Keep the whole plant in view. The guide adapts to its shape.',
+    hint: 'A general guide for any plant. Pick a shape for a tighter guide.',
+    positioning: 'Keep the plant you want checked inside the guide. Pick a plant shape for a closer fit.',
+    distance: { min: null, max: null, label: 'Depends on plant size' },
+    checklist: ['Keep the plant you want checked clearly visible.', 'Include the leaves; avoid cutting off important parts.', 'Hold the phone steady when you tap the shutter.'],
+    lighting: 'Bright, even light. Avoid harsh direct sun.',
+    visibleParts: 'The plant and its leaves',
     aspect: 0.85,
     scale: 0.86,
     adaptive: true,
@@ -43,6 +54,10 @@ export const SCAN_PROFILES = {
     label: 'Small plant',
     hint: 'Compact plants and seedlings. Fill most of the guide.',
     positioning: 'Hold the camera close and let the plant fill the square guide.',
+    distance: { min: 20, max: 40, label: '20-40 cm' },
+    checklist: ['Position the plant inside the square guide.', 'Keep the leaves clearly visible.', 'Capture in good light.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The whole plant and its leaves',
     aspect: 1,
     scale: 0.7,
     alignFactor: 0.9,
@@ -54,6 +69,10 @@ export const SCAN_PROFILES = {
     label: 'Medium plant',
     hint: 'Most potted plants. Keep the whole plant inside the guide.',
     positioning: 'Stand about an arm and a half away so the whole pot and plant fit.',
+    distance: { min: 30, max: 60, label: '30-60 cm' },
+    checklist: ['Fit the whole plant inside the guide.', 'Leave enough foliage detail to see the leaves.', 'Keep the camera level.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The whole plant and pot',
     aspect: 0.9,
     scale: 0.86,
     alignFactor: 1,
@@ -65,6 +84,10 @@ export const SCAN_PROFILES = {
     label: 'Tall plant',
     hint: 'Upright plants. Stand back so the top and the pot both fit.',
     positioning: 'Step back and keep the camera level so the top and the pot are both inside.',
+    distance: { min: 50, max: 100, label: '50-100 cm' },
+    checklist: ['Use the tall guide: keep the top and the base inside it.', 'Hold the phone upright and level.', 'Capture in good light.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The top, the stem and the base',
     aspect: 0.5,
     scale: 0.92,
     alignFactor: 1,
@@ -76,6 +99,10 @@ export const SCAN_PROFILES = {
     label: 'Wide / bushy',
     hint: 'Spreading plants. Turn your phone sideways if it helps.',
     positioning: 'Include the full spread of the plant. Landscape orientation works best.',
+    distance: { min: 50, max: 100, label: '50-100 cm' },
+    checklist: ['Keep the relevant foliage inside the wide guide.', 'Avoid cutting off important plant regions.', 'Landscape orientation often fits better.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The full spread of foliage',
     aspect: 1.6,
     scale: 0.9,
     alignFactor: 1.25,
@@ -87,6 +114,10 @@ export const SCAN_PROFILES = {
     label: 'Trailing / climbing',
     hint: 'Vines and hanging plants. Include the main stem and a long section.',
     positioning: 'Frame the main stem and as much of the vine as fits. It may leave the frame.',
+    distance: { min: 30, max: 80, label: '30-80 cm' },
+    checklist: ['Frame the main stem and a representative section of foliage.', 'The vine may leave the frame.', 'Capture in good light.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The stem and representative foliage',
     aspect: 0.6,
     aspectLandscape: 1.7, // elongated along the long side of the screen
     scale: 0.92,
@@ -100,6 +131,10 @@ export const SCAN_PROFILES = {
     label: 'Large plant',
     hint: 'Too big for one photo. Take several photos of different sections.',
     positioning: 'Use the whole view. Take a photo of each section as shown.',
+    distance: { min: 80, max: 200, label: '80-200 cm' },
+    checklist: ['Photograph the whole plant where practical.', 'Otherwise take several photos of different sections.', 'Keep each section sharp.'],
+    lighting: 'Bright, even light.',
+    visibleParts: 'The whole plant, or each section in turn',
     aspect: 0.8,
     fillViewport: true,
     scale: 0.95,
@@ -113,6 +148,10 @@ export const SCAN_PROFILES = {
     label: 'Leaf close-up',
     hint: 'One leaf or a small cluster. Fill the guide and hold steady.',
     positioning: 'Hold the phone a hand away from one leaf and fill the guide.',
+    distance: { min: 10, max: 25, label: '10-25 cm' },
+    checklist: ['Focus on the affected leaf.', 'Make discoloration or damage clearly visible.', 'Avoid blur and glare.'],
+    lighting: 'Bright, soft light. Avoid glare on the leaf.',
+    visibleParts: 'One leaf, including the affected area',
     aspect: 1,
     scale: 0.85,
     alignFactor: 1.1,
@@ -268,4 +307,10 @@ export function devicePitchGuidance(angleId, beta) {
     ? (angleId === 'front' ? 'Tilt the top of the phone away from you (hold it more upright).' : 'Lower the phone angle to look more straight down.')
     : (angleId === 'top' ? 'Tilt the phone flatter so the camera points down.' : 'Tilt the top of the phone toward the plant.');
   return { available: true, ok: false, message: msg };
+}
+
+/** Recommended-distance text for the UI. Always worded as a recommendation, never a measurement. */
+export function recommendedDistanceLabel(profileId) {
+  const d = getProfile(profileId).distance;
+  return d && d.min != null ? `Recommended distance: ${d.label}` : 'Recommended distance: depends on plant size';
 }
