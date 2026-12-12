@@ -20,6 +20,7 @@ import {
   doc,
   updateDoc,
   addDoc,
+  runTransaction,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
@@ -131,8 +132,20 @@ function mapAnalysisToCatalogFields(analysis) {
   };
 }
 
-export async function saveScanToGarden(userId, plantData, analysis = null, scanId = null) {
+/**
+ * @param {object} [options]
+ * @param {string} [options.docId]  deterministic userPlants id (idempotent save: the same scan never creates two plants)
+ * @param {string} [options.thumb]  small JPEG data URL of the user's own photo
+ * @param {string} [options.photoId]
+ */
+export async function saveScanToGarden(userId, plantData, analysis = null, scanId = null, options = {}) {
   if (!userId) throw new Error('User must be signed in to save to garden.');
+
+  // Already saved from this scan (auto-save, a retry, or a double tap): return it, create nothing.
+  if (options.docId) {
+    const existing = await getDoc(doc(db, 'userPlants', options.docId));
+    if (existing.exists()) return options.docId;
+  }
 
   const statusRaw = (plantData?.healthStatus || '').toUpperCase();
   const hasAnomaly = plantData?.anomalies && plantData.anomalies !== 'None';
@@ -166,7 +179,7 @@ export async function saveScanToGarden(userId, plantData, analysis = null, scanI
     }
   }
 
-  const docRef = await addDoc(collection(db, 'userPlants'), {
+  const plantDoc = {
     userId,
     scanId: scanId ?? null,
     plantId,
@@ -174,14 +187,34 @@ export async function saveScanToGarden(userId, plantData, analysis = null, scanI
     nickname:       plantData?.commonName     || 'My Plant',
     commonName:     plantData?.commonName     || 'Unknown Plant',
     scientificName: plantData?.scientificName || '',
-    imageUrl:       plantData?.imageSrc        || '',
+    // The user's OWN photo (small thumbnail) when we have it; the Plant.id
+    // reference image is only a last-resort fallback.
+    imageUrl:       options.thumb || plantData?.imageSrc || '',
+    photoId:        options.photoId ?? null,
+    photoSource:    options.thumb ? 'user' : (plantData?.imageSrc ? 'reference' : 'none'),
 
     healthStatus,
     currentStage: 'Early Growth',
     plantedDate:  serverTimestamp(),
 
     createdAt: serverTimestamp(),
-  });
+  };
+
+  let userPlantRef;
+  if (options.docId) {
+    userPlantRef = doc(db, 'userPlants', options.docId);
+    // Transaction: two concurrent saves of the same scan still create ONE plant.
+    const created = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userPlantRef);
+      if (snap.exists()) return false;
+      tx.set(userPlantRef, plantDoc);
+      return true;
+    });
+    if (!created) return options.docId;
+  } else {
+    userPlantRef = await addDoc(collection(db, 'userPlants'), plantDoc);
+  }
+  const docRef = userPlantRef;
 
   // The system creates the watering/fertilizing tasks from the care guide
   // (catalog data first, then the Gemini analysis of this scan).

@@ -14,6 +14,7 @@ import {
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../../../firebase/firebase';
 import { setActiveUserId } from '../../../offline/offlineStore';
+import { disablePush } from '../../../service/pushClient';
 
 const AuthContext = createContext(null);
 
@@ -36,8 +37,21 @@ export function AuthProvider({ children }) {
       name:     firebaseUser.displayName ?? extraFields.name ?? '',
       photoURL: firebaseUser.photoURL ?? '',
     };
-    await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
-    return { uid: firebaseUser.uid, ...payload };
+    // Never overwrite an existing profile: a full setDoc here used to wipe the
+    // user's settings, createdAt, saved location and push preferences on every
+    // Google/GitHub sign-in.
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      return { uid: firebaseUser.uid, ...payload };
+    }
+    const existing = snap.data();
+    const fill = {};
+    if (!existing.email && payload.email) fill.email = payload.email;
+    if (!existing.name && payload.name) fill.name = payload.name;
+    if (!existing.photoURL && payload.photoURL) fill.photoURL = payload.photoURL;
+    if (Object.keys(fill).length) await setDoc(ref, fill, { merge: true });
+    return { uid: firebaseUser.uid, ...existing, ...fill };
   }
 
   async function loadUserProfile(firebaseUser) {
@@ -101,6 +115,9 @@ export function AuthProvider({ children }) {
   }
 
   async function logout() {
+    // Detach this device from the account BEFORE signing out (needs the ID token),
+    // so the next person on this phone never receives this user's notifications.
+    try { await disablePush(); } catch { /* best effort */ }
     await signOut(auth);
     setUserProfile(null);
   }

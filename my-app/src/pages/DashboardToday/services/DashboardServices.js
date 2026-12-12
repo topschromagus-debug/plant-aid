@@ -20,19 +20,25 @@ import {
 import { db } from '../../../firebase/firebase';
 import { markReminderDone } from '../../../service/careSchedule';
 import { getSeasonalTip } from '../utils/season';
+import { apiFetch } from '../../../service/apiClient';
+
+// All OpenWeatherMap traffic goes through our own /api/weather proxy: the key
+// stays on the server and identical requests are cached/shared there.
+async function weatherApi(params, { timeoutMs = 12_000 } = {}) {
+  const qs = new URLSearchParams(params).toString();
+  const res = await apiFetch(`/api/weather?${qs}`, { timeoutMs });
+  if (res.status === 503) throw new Error('Weather is not configured on the server yet.');
+  if (!res.ok) throw new Error(`Weather API error: ${res.status}`);
+  const fetchedAt = Number(res.headers.get('X-PlantAid-Fetched-At')) || Date.now();
+  return { data: await res.json(), fetchedAt };
+}
 
 // ─────────────────────────────────────────────────────────────
-// 1. WEATHER  (OpenWeatherMap – or any API with VITE_WEATHER_API)
+// 1. WEATHER  (OpenWeatherMap via /api/weather)
 // ─────────────────────────────────────────────────────────────
 
 export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
-  const apiKey = import.meta.env.VITE_WEATHER_API;
-  const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`;
-
-  const res = await fetch(url, { cache: 'no-store' }); // always live data
-  if (!res.ok) throw new Error(`Weather API error: ${res.status}`);
-
-  const data = await res.json();
+  const { data, fetchedAt } = await weatherApi({ kind: 'current', lat, lon });
 
   const weatherId = data.weather?.[0]?.id ?? 800;
   const isRainy   = weatherId >= 200 && weatherId < 700;
@@ -55,6 +61,13 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
     isRainy,
     isSunny,
     isHumid:     humidity >= 70,
+    // Used by the schedule rules and the weather details view
+    weatherId,
+    rain1h:      Number(data.rain?.['1h'] ?? 0) || 0,
+    rainingNow:  weatherId >= 200 && weatherId < 600,
+    pressure:    data.main?.pressure ?? null,
+    // When the provider data was REALLY fetched (not when the screen drew it)
+    fetchedAt:   new Date(fetchedAt),
   };
 }
 
@@ -65,13 +78,7 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
 //            isRainy, pop, rainMm, wind, hourly[] }]
 // (ordered oldest → newest; first entry is today).
 export async function fetchForecast(lat, lon) {
-  const apiKey = import.meta.env.VITE_WEATHER_API;
-  const url = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`;
-
-  const res = await fetch(url, { cache: 'no-store' }); // always live data
-  if (!res.ok) throw new Error(`Forecast API error: ${res.status}`);
-
-  const data = await res.json();
+  const { data, fetchedAt } = await weatherApi({ kind: 'forecast', lat, lon });
   const list = data.list ?? [];
   if (!list.length) throw new Error('Forecast API returned no data');
 
@@ -84,7 +91,7 @@ export async function fetchForecast(lat, lon) {
     byDay.get(key).entries.push(entry);
   }
 
-  return Array.from(byDay.values()).map(({ date, entries }) => {
+  const days = Array.from(byDay.values()).map(({ date, entries }) => {
     const temps    = entries.map((e) => e.main?.temp ?? 0);
     const max      = Math.round(Math.max(...temps));
     const min      = Math.round(Math.min(...temps));
@@ -131,6 +138,8 @@ export async function fetchForecast(lat, lon) {
       hourly,
     };
   });
+  days.fetchedAt = new Date(fetchedAt);
+  return days;
 }
 
 
@@ -185,16 +194,12 @@ export function clearHomeLocation() {
 // the lookup first, and anything outside 'PH' is filtered out.
 // Returns [{ label, name, state, country, lat, lon }] sorted by relevance.
 export async function searchLocationOptions(searchQuery) {
-  const apiKey = import.meta.env.VITE_WEATHER_API;
   const q = String(searchQuery ?? '').trim();
   if (!q) return [];
 
   const attempt = async (qStr) => {
     try {
-      const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(qStr)}&limit=5&appid=${apiKey}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Geocoding API error: ${res.status}`);
-      return await res.json();
+      return (await weatherApi({ kind: 'direct', q: qStr, limit: 5 })).data;
     } catch (err) {
       console.warn(err);
       return [];
@@ -222,13 +227,8 @@ export async function searchLocationOptions(searchQuery) {
 // Geocoding (restricted to "PH"), with the picked province/region used
 // to disambiguate same-named municipalities (e.g. "San Jose").
 export async function geocodePHPlace({ name, provinceName, regionName }) {
-  const apiKey = import.meta.env.VITE_WEATHER_API;
-  const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(`${name},PH`)}&limit=10&appid=${apiKey}`;
-
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Geocoding API error: ${res.status}`);
-
-  const candidates = ((await res.json()) ?? []).filter((c) => c.country === 'PH');
+  const { data } = await weatherApi({ kind: 'direct', q: `${name},PH`, limit: 10 });
+  const candidates = (data ?? []).filter((c) => c.country === 'PH');
   if (!candidates.length) throw new Error(`Could not resolve coordinates for ${name}.`);
 
   const normalize = (s) =>
@@ -250,13 +250,8 @@ export async function geocodePHPlace({ name, provinceName, regionName }) {
 
 // Reverse geocode a coordinate pair into a human-readable label.
 export async function reverseGeocoding(lat, lon) {
-  const apiKey = import.meta.env.VITE_WEATHER_API;
-  const url = `https://api.openweathermap.org/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${apiKey}`;
-
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const data = await res.json();
+    const { data } = await weatherApi({ kind: 'reverse', lat, lon });
     const place = data?.[0];
     if (!place) return null;
     return {

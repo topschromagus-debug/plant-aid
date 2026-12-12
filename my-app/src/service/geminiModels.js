@@ -108,11 +108,11 @@ export function friendlyGeminiError(attempts = []) {
   const detail = attempts.map((a) => `${a.model}: ${a.status}`).join(', ');
   let msg;
   if (kinds.length && kinds.every((k) => k === 'notfound')) {
-    msg = 'None of the Gemini models are available for this API key. Make a new key at aistudio.google.com and put it in VITE_GEMINI_API_KEY.';
+    msg = 'None of the Gemini models are available for this API key. The app owner needs to set a valid GEMINI_API_KEY on the server (new keys: aistudio.google.com).';
   } else if (kinds.includes('quota')) {
-    msg = 'The free Gemini limit for today is used up on this API key. Try again tomorrow, or use another key from aistudio.google.com.';
+    msg = 'The free Gemini limit for today is used up on this API key. Try again tomorrow, or the app owner can use another key.';
   } else if (kinds.includes('rate')) {
-    msg = 'Gemini is getting too many requests from this API key. Please wait 1 minute and try again.';
+    msg = 'Gemini is getting too many requests from the server. Please wait 1 minute and try again.';
   } else if (kinds.includes('busy')) {
     msg = 'Gemini is busy right now. Please wait a minute and try again.';
   } else {

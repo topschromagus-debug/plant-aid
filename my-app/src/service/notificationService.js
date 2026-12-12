@@ -13,6 +13,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase/firebase';
+import { readKey, loadRead, saveRead, isUnread, readStorageKey } from './readState';
 
 const REMINDERS_COLLECTION = 'reminders';
 
@@ -20,6 +21,15 @@ const REMINDERS_COLLECTION = 'reminders';
 // 1. REAL-TIME LISTENER — all incomplete reminders for user
 // Returns unsubscribe function — call on component unmount
 // ─────────────────────────────────────────────────────────────
+// ── Read state (see readState.js) ────────────────────────────
+const readListeners = new Set();
+export { readKey };
+
+/** Persist "read" for these reminders and refresh every bell/panel listening (this tab; other tabs via storage). */
+export function markRemindersRead(userId, reminders) {
+  if (saveRead(userId, reminders)) readListeners.forEach((fn) => fn());
+}
+
 export function subscribeNotifications(userId, onChange) {
   if (!userId) {
     onChange([]);
@@ -33,11 +43,16 @@ export function subscribeNotifications(userId, onChange) {
     orderBy('reminderDate', 'desc'),
   );
 
-  return onSnapshot(q, (snap) => {
+  let docs = [];
+  // Recompute unread/overdue from the latest documents. Runs on every Firestore update, when something is
+  // marked read, and once a minute so a task that becomes due while the app is open lights the bell.
+  const emit = () => {
     const now = new Date();
-    const data = snap.docs.map((d) => {
+    const read = loadRead(userId);
+    onChange(docs.map((d) => {
       const item = d.data();
       const due  = item.reminderDate?.toDate?.();
+      const r = { id: d.id, reminderDate: item.reminderDate };
       return {
         id:           d.id,
         title:        item.title       || 'Reminder',
@@ -45,16 +60,31 @@ export function subscribeNotifications(userId, onChange) {
         reminderDate: item.reminderDate,
         userPlantId:  item.userPlantId || null,
         completed:    item.completed,
-        unread:       due ? due <= now : false,
+        unread:       isUnread(r, due, now, read),
         overdue:      due ? due <  now : false,
       };
-    });
-    onChange(data);
+    }));
+  };
+  readListeners.add(emit);
+  const onStorage = (e) => { if (e.key === readStorageKey(userId)) emit(); };
+  window.addEventListener('storage', onStorage);
+  const tick = setInterval(emit, 60_000);
+
+  const unsubSnap = onSnapshot(q, (snap) => {
+    docs = snap.docs;
+    emit();
   },
   (err) => {
     console.error('Notification listener error:', err);
     // If index error, log the link from err.message
   });
+
+  return () => {
+    unsubSnap();
+    clearInterval(tick);
+    readListeners.delete(emit);
+    window.removeEventListener('storage', onStorage);
+  };
 }
 
 // ─────────────────────────────────────────────────────────────

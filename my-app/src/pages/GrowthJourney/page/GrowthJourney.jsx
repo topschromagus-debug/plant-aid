@@ -2,8 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, MobileSectionNav, SectionHeader, Footer } from '../../../components/index';
-import { applyAutoStage } from '../../../service/growthAuto';
-import { fetchPlantJournals, fetchPlantReminderHistory } from '../../PlantDetail/services/PlantDetailService';
 
 // React Icons
 import {
@@ -92,18 +90,7 @@ export default function GrowthJourney() {
     setLoadingDetail(true);
     setDetailError(null);
     try {
-      let { masterPlant: mp, stageLogs: logs } = await loadPlantJourneyDetail(userPlant.id);
-      // Automatic stage from days in garden, completed care tasks, and journal entries.
-      const [journals, reminders] = await Promise.all([
-        fetchPlantJournals(userId, userPlant.id).catch(() => []),
-        fetchPlantReminderHistory(userId, userPlant.id).catch(() => []),
-      ]);
-      const change = await applyAutoStage({ userPlant, plant: mp, journals, reminders });
-      if (change) {
-        syncStageKey(userPlant.id, change.stage);
-        ({ stageLogs: logs } = await loadPlantJourneyDetail(userPlant.id));
-        showToast?.(`Growth stage updated to ${change.stage}`);
-      }
+      const { masterPlant: mp, stageLogs: logs } = await loadPlantJourneyDetail(userPlant.id);
       setMasterPlant(mp);
       setStageLogs(logs);
     } catch (err) {

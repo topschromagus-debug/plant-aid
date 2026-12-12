@@ -1,4 +1,5 @@
 import  { useState} from 'react';
+import { friendlyError } from '../../../utils/friendlyError';
 import { MdLock, MdErrorOutline, MdVisibility,MdVisibilityOff,} from 'react-icons/md';
 
 export default function PasswordSection({ onSave, saving }) {
@@ -24,7 +25,7 @@ export default function PasswordSection({ onSave, saving }) {
       await onSave(currentPw, newPw);
       reset();
     } catch (err) {
-      setError(err.message || 'Incorrect current password.');
+      setError(friendlyError(err, 'Incorrect current password.'));
     }
   };
 

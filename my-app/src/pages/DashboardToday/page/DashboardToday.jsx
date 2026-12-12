@@ -7,9 +7,8 @@ import {
 
 import {CalendarCard,DailyCare,MyPlantsStrip,UpcomingTasks,WeatherInsight} from '../components/index'
 import { useGreeting } from '../../../utils/useGreeting';
-import { postponeWateringForRain, ensureCareSchedules } from '../../../service/careSchedule';
-import { isRainToday } from '../../../service/careLogic';
-import { updateAllGrowthStages } from '../../../service/growthAuto';
+import { ensureCareSchedules } from '../../../service/careSchedule';
+import { adaptScheduleToWeather } from '../../../service/weatherAdapt';
 import { Footer, MobileNav, Topbar, FullPageLoader } from '../../../components/index';
 
 
@@ -37,7 +36,6 @@ export default function DashboardToday() {
   const [dataError,   setDataError]   = useState(null);
   const [rainNotice,  setRainNotice]  = useState(null);
   const [scheduleNotice, setScheduleNotice] = useState(null);
-  const [growthNotice,   setGrowthNotice]   = useState(null);
   const rainCheckedRef = useRef(false);
 
   // ── Load Firestore data on mount ─────────────────────────
@@ -53,15 +51,6 @@ export default function DashboardToday() {
         if (scheduled > 0) {
           setScheduleNotice(`PlantAid created care tasks for ${scheduled} plant${scheduled === 1 ? '' : 's'} from their care guides.`);
         }
-        // Growth stages move forward automatically (days in garden, care done).
-        const grown = await updateAllGrowthStages(userId);
-        if (grown.length > 0) {
-          setGrowthNotice(
-            grown.length === 1
-              ? `${grown[0].name} moved to ${grown[0].stage}.`
-              : `${grown.length} plants moved to a new growth stage.`,
-          );
-        }
         const data = await loadDashboardData(userId);
         setDashData(data);
       } catch (err) {
@@ -73,29 +62,28 @@ export default function DashboardToday() {
     })();
   }, [userId]);
 
-  // ── Rain-aware watering: when rain is expected today, the system
-  //    moves today's watering tasks to tomorrow. Runs on every weather
-  //    refresh (every 30 minutes and when the user comes back to the app),
-  //    so sudden rain that was not in the forecast is also caught.
-  //    Safe to repeat: each task is moved at most once per day. ──
-  const handleWeatherLoaded = useCallback(async (current, daily) => {
+  // ── Weather-adaptive schedule. Runs on every weather refresh (page open,
+  //    every 30 minutes, when the user comes back). The same rule engine as the
+  //    scheduled server run decides; every change is stored with its reason and
+  //    shown in the schedule adjustment history. Unknown placement (indoor/outdoor)
+  //    never causes a postponement: the user is asked instead. ──
+  const handleWeatherLoaded = useCallback(async (current) => {
     if (!userId || rainCheckedRef.current) return;   // a check is already running
-    if (!isRainToday(current, daily)) return;
+    if (!Number.isFinite(current?.lat) || !Number.isFinite(current?.lon)) return;
     rainCheckedRef.current = true;
     try {
-      const moved = await postponeWateringForRain(userId);
-      const place = current?.cityName ? ` in ${current.cityName}` : '';
-      if (moved.length > 0) {
-        setRainNotice(
-          `Rain is expected today${place}, so ${moved.length} watering task${moved.length === 1 ? ' was' : 's were'} moved to tomorrow.`,
-        );
-        const data = await loadDashboardData(userId);
-        setDashData(data);
-      } else {
-        setRainNotice((prev) => prev ?? `Rain is expected today${place}. No manual watering needed today.`);
+      const res = await adaptScheduleToWeather(userId, { lat: current.lat, lon: current.lon });
+      const first = res.applied.find((a) => a.notification);
+      if (res.applied.length > 0) {
+        setRainNotice(res.applied.length === 1 && first
+          ? `${first.notification.title}: ${first.notification.body}`
+          : `${res.applied.length} care tasks were adjusted because of the weather. See the reason on each task.`);
+        setDashData(await loadDashboardData(userId));
+      } else if (res.unknownPlacement.length > 0) {
+        setRainNotice(`Rain is around, but PlantAid doesn't know if ${res.unknownPlacement.length === 1 ? res.unknownPlacement[0].plantName : `${res.unknownPlacement.length} plants`} live indoors or outdoors, so the watering schedule was not changed. Open the plant and choose where it lives.`);
       }
     } catch (err) {
-      console.warn('Rain adjustment failed:', err);
+      console.warn('Weather adjustment failed:', err);
     } finally {
       rainCheckedRef.current = false;
     }
@@ -162,13 +150,6 @@ export default function DashboardToday() {
           <div className="mb-6 bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm rounded-2xl px-4 py-3 flex items-center gap-2">
             <span className="text-base">🌱</span>
             {scheduleNotice}
-          </div>
-        )}
-
-        {growthNotice && (
-          <div className="mb-6 bg-lime-50 border border-lime-100 text-lime-800 text-sm rounded-2xl px-4 py-3 flex items-center gap-2">
-            <span className="text-base">🌿</span>
-            Growth update: {growthNotice}
           </div>
         )}
 

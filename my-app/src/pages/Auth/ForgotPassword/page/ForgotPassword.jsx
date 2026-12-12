@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { friendlyError } from '../../../../utils/friendlyError';
 import { MdArrowForward } from 'react-icons/md';
 import emailjs from '@emailjs/browser';
 import { useAuth } from '../../Service/AuthContext';
@@ -226,7 +227,7 @@ function ResetPasswordStep({ email }) {
       // which will open /auth/reset-confirm with the oobCode in the URL
       setOobCode('pending');
     } catch (err) {
-      setError(err.message || 'Failed to send reset email. Please try again.');
+      setError(friendlyError(err, 'Failed to send reset email. Please try again.'));
     } finally {
       setLoading(false);
     }

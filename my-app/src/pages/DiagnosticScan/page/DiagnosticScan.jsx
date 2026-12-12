@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { conditionProblemTitles } from '../../../service/plantProblems';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
 
 import { Topbar, FullPageLoader, MobileNav, Footer } from '../../../components/index';
@@ -12,27 +12,35 @@ import {
 import {
   runAnalysisPipeline,
 } from '../services/PlantAnalysis';
-import { saveScanToGarden } from '../../GardenDashboard/services/GardenService';
+import { saveScanToCollection } from '../../../service/autoSave';
+import { applyScanGrowthObservation } from '../../../service/growthAuto';
 
 import {  ScanSuccessModal } from '../components/index';
 import { MdErrorOutline, MdBiotech, MdHistory } from 'react-icons/md';
 import {BentoGridTips,NotAPlantCard,PlantIdResultPanel,ScanHistory,ScannerViewport} from '../components/index'
 import { useScanCache } from '../hooks/useScanCache';
 import ScanTips from '../../../components/ScanTips';
+import QualityReport from '../../../scan/QualityReport';
+import AnnotatedImage, { DiscolorationCard } from '../../../scan/AnnotatedImage';
 
 
 export default function DiagnosticScan() {
   const fileInputRef = useRef(null);
+  const lastFilesRef = useRef([]); // photos of the current scan (for the manual save fallback)
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const followUpPlantId = searchParams.get('plant'); // set when scanning an already-saved plant again
   const { currentUser } = useAuth();
   const userId = currentUser?.uid ?? null;
 
   // ── Scanner state ────────────────────────────────────────
   const [activeOrgan,    setActiveOrgan]    = useState('Auto');
   const [preview,        setPreview]        = useState('');
+  const [scanImages,     setScanImages]     = useState([]); // object URLs of this scan's photos (for the annotated view)
   const [scanning,       setScanning]       = useState(false);
   const [scanResult,     setScanResult]     = useState(null);
   const [scanError,      setScanError]      = useState(null);
+  const [qualityError,   setQualityError]   = useState(null); // ScanQualityError: photo rejected before analysis
   const [scanId,         setScanId]         = useState(null);
 
   // ── Gemini analysis state ────────────────────────────────
@@ -92,16 +100,19 @@ export default function DiagnosticScan() {
   // ── Handle file(s) → Plant.id → Gemini ───────────────────
   // CHANGED: fileOrFiles can now be a single File OR a File[] (3-9
   // photos) coming from ScannerViewport's multi-capture/multi-select flow.
-  const handleFileSelected = useCallback(async (fileOrFiles) => {
+  const handleFileSelected = useCallback(async (fileOrFiles, meta = {}) => {
     if (!userId) return;
 
     const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
     if (files.length === 0 || !files[0]) return;
 
+    lastFilesRef.current = files;
+    setScanImages((old) => { old.forEach((u) => URL.revokeObjectURL(u)); return files.map((f) => URL.createObjectURL(f)); });
     const localUrl = URL.createObjectURL(files[0]);
     setPreview(localUrl);
     setScanResult(null);
     setScanError(null);
+    setQualityError(null);
     setAnalysis(null);
     setAnalysisError(null);
     setScanId(null);
@@ -115,12 +126,14 @@ export default function DiagnosticScan() {
 
     try {
       const organ = activeOrgan === 'Auto' ? undefined : activeOrgan.toLowerCase();
+      let plantForSave = null;
+      let geminiForSave = null;
 
       // ── Step 1: Plant.id identification (single file or multi-photo array) ──
       const { scanId: newScanId, result } = await runScanPipeline(
         userId,
         files.length === 1 ? files[0] : files,
-        { organ },
+        { organ, mode: meta.mode, profileId: meta.profileId, purposeId: meta.purposeId ?? (followUpPlantId ? 'followup' : undefined) },
       );
       setScanResult(result);
       setScanId(newScanId);
@@ -137,6 +150,16 @@ export default function DiagnosticScan() {
         const topMatch = result.suggestions[0];
         const confidence = Math.round((topMatch?.probability ?? 0) * 100);
 
+        plantForSave = {
+          commonName:     topMatch?.commonNames?.[0] || topMatch?.name || 'Unknown Plant',
+          scientificName: topMatch?.name || '',
+          imageSrc:       topMatch?.imageUrl || '', // reference image only; the user's own photo is saved separately
+          healthStatus:   result.isHealthy ? 'Healthy' : 'Needs Attention',
+          anomalies:      [
+                            ...(result.diseases ?? []).map(d => d.commonNames?.[0] || d.name),
+                            ...conditionProblemTitles(result.condition),
+                          ].join(', ') || 'None',
+        };
         setModalPlantData({
           commonName:     topMatch?.commonNames?.[0] || topMatch?.name || 'Unknown Plant',
           scientificName: topMatch?.name || '',
@@ -160,6 +183,7 @@ export default function DiagnosticScan() {
         try {
           const { analysis: geminiAnalysis } = await runAnalysisPipeline(userId, newScanId, result);
           setAnalysis(geminiAnalysis);
+          geminiForSave = geminiAnalysis;
           saveCache({ analysis: geminiAnalysis });
         } catch (geminiErr) {
           console.error('Gemini analysis error:', geminiErr);
@@ -169,12 +193,34 @@ export default function DiagnosticScan() {
         }
       }
 
+      // ── Step 3: automatic save to My Collection (idempotent; honours the user's setting) ──
+      if (plantForSave && newScanId) {
+        const saved = await saveScanToCollection({ userId, scanId: newScanId, plantData: plantForSave, analysis: geminiForSave, files, followUpPlantId });
+        if (['saved', 'exists', 'followup'].includes(saved.status)) {
+          setSavedUserPlantId(saved.userPlantId);
+          // Evidence-based growth stage from what this photo shows (never from elapsed time).
+          applyScanGrowthObservation({
+            userId, userPlantId: saved.userPlantId, scanId: newScanId,
+            observation: result.condition?.findings?.growth ?? null, quality: result.imageQuality ?? null,
+          });
+          if (saved.photoFailed) setSaveError('Saved, but your photo could not be stored. The plant uses a reference image instead.');
+        } else if (saved.status === 'failed') {
+          setSaveError(`${saved.error || 'Could not save to your collection.'} You can save it manually.`);
+        }
+      }
+
     } catch (err) {
-      console.error('Scan error:', err);
-      setScanError(err.message || 'Scan failed. Please try again.');
+      if (err?.name === 'ScanQualityError') {
+        // Rejected by the local quality check — nothing was sent to Plant.id/Gemini.
+        setQualityError(err);
+        setPreview('');
+      } else {
+        console.error('Scan error:', err);
+        setScanError(err.message || 'Scan failed. Please try again.');
+      }
       setScanning(false);
     }
-  }, [userId, activeOrgan, saveCache]);
+  }, [userId, activeOrgan, saveCache, followUpPlantId]);
 
   // ── Reset ────────────────────────────────────────────────
   const handleRetry = useCallback(() => {
@@ -200,15 +246,20 @@ export default function DiagnosticScan() {
     try {
       // Saved: keep the pop-up open so the user can keep reading the tips
       // and tap "Remind me to check this plant in 3 days".
-      const newUserPlantId = await saveScanToGarden(userId, modalPlantData, analysis, scanId);
-      setSavedUserPlantId(newUserPlantId || 'saved');
+      const saved = await saveScanToCollection({
+        userId, scanId, force: true, analysis, followUpPlantId,
+        plantData: { ...modalPlantData, imageSrc: scanResult?.suggestions?.[0]?.imageUrl || '' },
+        files: lastFilesRef.current,
+      });
+      if (saved.status === 'failed') throw new Error(saved.error);
+      setSavedUserPlantId(saved.userPlantId || 'saved');
     } catch (err) {
       console.error('Save to garden error:', err);
       setSaveError(err.message || 'Could not save to your garden. Please try again.');
     } finally {
       setSaving(false);
     }
-  }, [userId, modalPlantData, analysis, scanId, savedUserPlantId]);
+  }, [userId, modalPlantData, analysis, scanId, savedUserPlantId, scanResult, followUpPlantId]);
  
 
   if (loadingHistory && !currentUser) {
@@ -291,6 +342,8 @@ export default function DiagnosticScan() {
           </p>
         </section>
 
+        <QualityReport error={qualityError} onRetake={() => setQualityError(null)} onDismiss={() => setQualityError(null)} />
+
         {scanError && (
           <div className="w-full max-w-3xl flex items-center gap-2 bg-red-50 border border-red-100 text-red-600 text-sm rounded-2xl px-4 py-3">
             <MdErrorOutline className="flex-shrink-0 text-lg" />
@@ -340,6 +393,11 @@ export default function DiagnosticScan() {
             preview={preview}
           />
         ) : scanResult.isPlant ? (
+          <>
+          {scanImages.length > 0 && (
+            <AnnotatedImage images={scanImages} issues={scanResult.condition?.findings?.issues ?? []} />
+          )}
+          <DiscolorationCard discoloration={scanResult.discoloration} />
           <PlantIdResultPanel
             result={scanResult}
             preview={preview}
@@ -348,6 +406,7 @@ export default function DiagnosticScan() {
             analysisLoading={analysisLoading}
             analysisError={analysisError}
           />
+          </>
         ) : (
           <NotAPlantCard score={scanResult.isPlantScore} onRetry={handleRetry} />
         )}

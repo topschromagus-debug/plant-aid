@@ -35,8 +35,10 @@ let plantIdOutOfCredits = false;
 import { db } from '../../../firebase/firebase';
 import {fileToPlantIdBase64} from '../utils/fileToPlantIdBase64'
 import { identifyPlantWithGeminiFallback, assessPlantHealthWithGemini } from './geminiIdentifyFallback';
-const PLANT_ID_API_KEY = (import.meta.env.VITE_PLANT_ID_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
-const PLANT_ID_URL     = 'https://api.plant.id/v3/identification?details=common_names,taxonomy&language=en';
+import { apiFetch, ApiAuthError, backendConfigMessage } from '../../../service/apiClient';
+import { validateImages } from '../../../scan/stillAnalysis';
+import { DISCOLOR_VERSION } from '../../../algorithms/discoloration';
+import { SCAN_CONFIG_VERSION } from '../../../algorithms/scanProfiles';
 
 
 
@@ -125,12 +127,7 @@ function normalizePlantIdResponse(raw) {
 
 
 
-export async function identifyPlant(files, { organ = 'auto', latitude, longitude } = {}) {
-  if (!PLANT_ID_API_KEY) {
-    throw new Error('[DiagnosticScan] VITE_PLANT_ID_API_KEY is not set in your .env file.');
-  }
-
-
+export async function identifyPlant(files, { organ = 'auto', latitude, longitude, signal } = {}) {
   const fileArray = Array.isArray(files) ? files : [files];
 
   if (!fileArray.length || !fileArray[0]) {
@@ -140,41 +137,29 @@ export async function identifyPlant(files, { organ = 'auto', latitude, longitude
   const base64Array = await Promise.all(fileArray.map((f) => fileToPlantIdBase64(f)));
 
 
-const body = {
-  images: base64Array,
-  similar_images: true,
-  health: 'all',
+// The Plant.id key stays on the server: /api/plantid adds it, applies the
+// fixed Plant.id options and returns the provider's JSON unchanged.
+const body = { images: base64Array };
+if (organ && organ !== 'auto') body.organs = [organ];
+if (Number.isFinite(latitude)) body.latitude = latitude;
+if (Number.isFinite(longitude)) body.longitude = longitude;
 
-  classification_level: 'species',
-};
+const response = await apiFetch('/api/plantid', { method: 'POST', json: body, timeoutMs: 40_000, signal });
+const text = await response.text();
 
-
-  if (organ && organ !== 'auto') body.organs = [organ];
-  if (latitude !== undefined) body.latitude = latitude;
-  if (longitude !== undefined) body.longitude = longitude;
- 
-
-
-const response = await fetch(PLANT_ID_URL, {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'Api-Key': PLANT_ID_API_KEY,
-  },
-  body: JSON.stringify(body),
-});
-
-
-  const text = await response.text();
-
-  if (!response.ok) {
-    console.error('[Plant.id RAW ERROR]:', response.status, text);
-    const keyTail = String(PLANT_ID_API_KEY || '').trim().slice(-4) || 'none';
-    const err = new Error(`${friendlyPlantIdError(response.status, text)} (key ending in ${keyTail})`);
-    err.status = response.status;
-    if (response.status === 429 && /credit/i.test(text)) plantIdOutOfCredits = true;
-    throw err;
+if (!response.ok) {
+  console.error('[Plant.id] request failed:', response.status);
+  if (response.status === 401) throw new ApiAuthError();
+  if (response.status === 503 && /not_configured/.test(text)) {
+    const e = new Error(backendConfigMessage(503, 'Plant identification'));
+    e.status = 503;
+    throw e;
   }
+  const err = new Error(response.status === 413 ? 'The photos are too large to send. Try fewer or smaller photos.' : friendlyPlantIdError(response.status, text));
+  err.status = response.status;
+  if (response.status === 429 && /credit/i.test(text)) plantIdOutOfCredits = true;
+  throw err;
+}
 
 const raw = JSON.parse(text);
 
@@ -186,6 +171,9 @@ return normalized;
 // ─────────────────────────────────────────────────────────────
 // 3. SAVE TO FIRESTORE  (identificationHistory)
 // ─────────────────────────────────────────────────────────────
+
+// Firestore rejects `undefined`; a JSON round-trip drops it (and NaN -> null).
+const clean = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
 
 export async function saveScanResult(userId, result) {
   const topSuggestion = result.suggestions?.[0] ?? null;
@@ -213,6 +201,11 @@ export async function saveScanResult(userId, result) {
     detectedDisease:    topDisease?.name        ?? '',
     diseaseProbability: topDisease ? Math.round(topDisease.probability * 100) : 0,
     diseaseDescription: topDisease?.description ?? '',
+
+    // Image analysis (no pixels): quality verdict, framing, discoloration
+    imageQuality:  clean(result.imageQuality),
+    discoloration: clean(result.discoloration),
+    scanContext:   clean(result.scanContext),
 
     scannedAt: serverTimestamp(),
   });
@@ -309,6 +302,16 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
     throw new Error('No file provided');
   }
 
+  // Step 0 — image quality gate. Runs BEFORE any Plant.id / Gemini call so a
+  // blurry, dark or unusable photo never spends API quota. Uploads and live
+  // captures use exactly the same check. Throws ScanQualityError with reasons.
+  const analyses = options.analyses
+    ?? await validateImages(fileArray, {
+      mode: options.mode === 'capture' ? 'capture' : 'upload',
+      profileId: options.profileId ?? 'auto',
+      purposeId: options.purposeId ?? 'identify',
+    });
+
   let result = null;
   let plantIdError = null;
 
@@ -376,7 +379,10 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
   //           Skipped when the Gemini identification already returned the
   //           condition in the same call (saves one Gemini request).
   if (result.isPlant) {
-    const condition = result.condition ?? await checkPlantCondition(fileArray);
+    // Always run the structured check (it adds located issues + a growth observation);
+    // the app's own colour measurement is passed along as a hint.
+    const condition = await checkPlantCondition(fileArray, { discoloration: analyses[0]?.discoloration })
+      ?? result.condition ?? null;
     if (condition) {
       result = { ...result, condition };
       if (condition.overall !== 'healthy' && result.isHealthy) {
@@ -385,6 +391,32 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
     }
   }
 
+  // Step 1e — attach the image analysis (quality + discoloration) to the result.
+  //           Discoloration is a measurement of discolored leaf area, never a
+  //           disease or health score; it is null when it could not be measured reliably.
+  const primary = analyses[0];
+  result = {
+    ...result,
+    imageQuality: primary.summary,
+    discoloration: primary.discoloration
+      ? {
+          percent: primary.discoloration.percent,
+          reliable: primary.discoloration.reliable,
+          reason: primary.discoloration.reason ?? null,
+          breakdown: primary.discoloration.breakdown ?? null,
+          regions: (primary.discoloration.regions ?? []).slice(0, 8),
+          algorithmVersion: DISCOLOR_VERSION,
+        }
+      : null,
+    scanContext: {
+      profileId: primary.profileId,
+      purposeId: primary.purposeId,
+      mode: primary.mode,
+      framing: { state: primary.framing.state, F: primary.framing.F },
+      configVersion: SCAN_CONFIG_VERSION,
+    },
+  };
+
   // Step 2 — save to Firestore only if it's actually a plant
   let scanId = null;
   if (result.isPlant) {
@@ -392,7 +424,7 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
   }
 
 
-  return { scanId, result };
+  return { scanId, result, analyses };
 }
 
 

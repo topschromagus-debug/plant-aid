@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { friendlyError } from '../../../../utils/friendlyError';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Service/AuthContext';
 import { checkPassword, PASSWORD_POLICY_MESSAGE } from '../../Service/passwordRules';
@@ -48,7 +49,7 @@ export default function ResetConfirm({ oobCodeProp = null }) {
       await confirmNewPassword(oobCode, password);
       setSuccess(true);
     } catch (err) {
-      setError(err.message || 'Failed to reset password. Please try again.');
+      setError(friendlyError(err, 'Failed to reset password. Please try again.'));
     } finally {
       setLoading(false);
     }

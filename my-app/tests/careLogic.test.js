@@ -208,28 +208,12 @@ test("today's forecast high/low agree with the live temperature", async () => {
   assert.equal(mergeTodayWithCurrent(null, {}), null);
 });
 
-test('growth stage moves forward automatically from what happens', async () => {
-  const { autoStageFor } = await import('../src/service/growthLogic.js');
-  const now = new Date(2026, 11, 16, 10);
-  const daysAgo = (n) => new Date(now.getTime() - n * 86400000);
-  const oregano = { name: 'Oregano', category: 'Herbal', growthDays: 60 };
-  const rose = { name: 'Rose', category: 'Flowering', growthDays: 60 };
-
-  // new plant: no change
-  assert.equal(autoStageFor({ plant: oregano, userPlant: { currentStage: 'Early Growth', plantedDate: daysAgo(2) }, now }), null);
-  // 3 completed care tasks → Vegetative
-  const done = [1, 2, 3].map(() => ({ type: 'WATER', completed: true }));
-  assert.equal(autoStageFor({ plant: oregano, userPlant: { currentStage: 'Early Growth', plantedDate: daysAgo(5) }, reminders: done, now }).stage, 'Vegetative Growth');
-  // journal "bagong dahon" → Vegetative
-  assert.equal(autoStageFor({ plant: oregano, userPlant: { currentStage: 'Early Growth', plantedDate: daysAgo(3) }, journals: [{ title: 'Bagong dahon', content: 'May tumubo' }], now }).stage, 'Vegetative Growth');
-  // journal "namulaklak" → Flowering
-  const f = autoStageFor({ plant: rose, userPlant: { currentStage: 'Vegetative Growth', plantedDate: daysAgo(10) }, journals: [{ content: 'Namulaklak na ang rosas!' }], now });
-  assert.equal(f.stage, 'Flowering');
-  assert.match(f.note, /^Auto:/);
-  // past growth period → Mature
-  assert.equal(autoStageFor({ plant: oregano, userPlant: { currentStage: 'Vegetative Growth', plantedDate: daysAgo(61) }, now }).stage, 'Mature');
-  // never moves backward
-  assert.equal(autoStageFor({ plant: oregano, userPlant: { currentStage: 'Mature', plantedDate: daysAgo(20) }, reminders: done, now }), null);
+test('growth stage is NOT advanced by time, task counts or journal words (evidence-based only)', async () => {
+  const growthLogic = await import('../src/service/growthLogic.js');
+  // The old days/tasks/journal-keyword rule is gone: nothing here can move a stage.
+  assert.equal(growthLogic.autoStageFor, undefined);
+  assert.deepEqual(growthLogic.STAGE_ORDER, ['Early Growth', 'Vegetative Growth', 'Flowering', 'Mature']);
+  assert.equal(growthLogic.stageIndex('Fruit Formation'), 3); // legacy names still map
 });
 
 test('photo condition check finds yellow leaves and a dying plant', async () => {

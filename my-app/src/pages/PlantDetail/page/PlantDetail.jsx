@@ -25,7 +25,8 @@ import {
 
 import {TABS} from '../constant/detail'
 import PlantProblemPanel from '../../TipSlider/components/PlantProblemPanel';
-import { applyAutoStage } from '../../../service/growthAuto';
+import PlantStatusStrip from '../components/PlantStatusStrip';
+import ScanProgress from '../components/ScanProgress';
 
 // ── Design tokens (shared app theme) ──
 // surface #fbf8ff · card #FFFFFF · border #c8c5ca
@@ -59,16 +60,7 @@ export default function PlantDetails() {
       }
       const resolvedId = userPlantDoc.id;
       setUserPlantId(resolvedId);
-      let result = await loadPlantDetailsData(resolvedId, userId);
-      // Growth stage moves forward automatically from what happened
-      // (days in garden, completed care tasks, journal entries).
-      const stageChange = await applyAutoStage({
-        userPlant: result.userPlant,
-        plant:     result.masterPlant,
-        journals:  result.journals,
-        reminders: result.reminderHistory,
-      });
-      if (stageChange) result = { ...result, userPlant: { ...result.userPlant, currentStage: stageChange.stage } };
+      const result = await loadPlantDetailsData(resolvedId, userId);
       setData(result);
       setError(null);
       setImgError(false);
@@ -228,6 +220,7 @@ const hasValidImg = displayImg && !imgError;
               <p className="text-xs text-[#47464a] mt-1.5">
                 {String(days).padStart(3, '0')} {days === 1 ? 'DAY' : 'DAYS'} SINCE PLANTING
               </p>
+              <PlantStatusStrip userPlant={userPlant} onChanged={loadData} />
             </div>
           </div>
 
@@ -269,6 +262,7 @@ const hasValidImg = displayImg && !imgError;
 
         {/* ── Tab content ── */}
         <div className="min-h-[320px] md:min-h-[500px]">
+          {activeTab === 'progress' && <ScanProgress userId={userId} userPlantId={userPlantId} />}
           {activeTab === 'progress' && (
             <ProgressView masterPlant={masterPlant} userPlant={userPlant} journals={journals} reminders={reminderHistory ?? reminders} />
           )}

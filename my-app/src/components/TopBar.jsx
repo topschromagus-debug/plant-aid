@@ -8,7 +8,7 @@ import {MdNotificationsActive, MdClose, MdWaterDrop,
 import { FaGoogle, FaGithub } from 'react-icons/fa';
 import { ProfileDropdown,Notification } from './index';
 import { useAuth } from '../pages/Auth/Service/AuthContext';
-import { subscribeNotifications, checkAndNotifyOverdueReminders } from '../service/notificationService';
+import { subscribeNotifications, checkAndNotifyOverdueReminders, markRemindersRead } from '../service/notificationService';
 import { markReminderDone } from '../service/careSchedule';
 import usePhoneReminders from '../hooks/usePhoneReminders';
 import { subscribeLoginHistory } from '../pages/Auth/Service/LoginHistory';
@@ -222,6 +222,7 @@ useEffect(() => {
                 loading={notifLoading}
                 onDismiss={handleDismiss}
                 dismissing={dismissing}
+                onMarkRead={(items) => markRemindersRead(currentUser?.uid, items)}
               />
             )}
           </div>

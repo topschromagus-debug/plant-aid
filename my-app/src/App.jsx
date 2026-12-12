@@ -38,11 +38,13 @@ import ResetConfirm from './pages/Auth/ResetConfirm/page/ResetConfirm';
 import Profile from './pages/Profile/page/Profile';
 
 import NotFound from './middleware/NotFound'
+import NotificationSoundController from './components/NotificationSoundController';
 
 
 export default function App() {
   return (
    <div className="w-full min-h-dvh">
+    <NotificationSoundController />
     
       <Routes>
         {/* Auth Routes */}

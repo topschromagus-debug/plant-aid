@@ -1,5 +1,13 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/gemini.js": { "maxDuration": 60 },
+    "api/plantid.js": { "maxDuration": 30 },
+    "api/cron/tick.js": { "maxDuration": 60 }
+  },
+  "crons": [
+    { "path": "/api/cron/tick", "schedule": "0 22 * * *" }
   ]
 }

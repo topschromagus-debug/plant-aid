@@ -50,11 +50,14 @@ export default function NotificationsDropdown() {
         <button
           onClick={handleToggle}
           type="button"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+          aria-haspopup="true"
+          aria-expanded={isOpen}
           className={`relative w-[34px] h-[34px] rounded-lg border flex items-center justify-center text-[#47464a] hover:bg-[#f0eff9] transition-colors focus:outline-none ${
             isOpen ? 'bg-[#f0eff9] border-[#1b6b51]/40' : 'border-[#c8c5ca]/40'
           }`}
         >
-          <MdOutlineNotificationsNone className="text-base" />
+          <MdOutlineNotificationsNone className="text-base" aria-hidden="true" />
           {unreadCount > 0 && (
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#1b6b51] rounded-full border-[1.5px] border-white" />
           )}
@@ -63,9 +66,11 @@ export default function NotificationsDropdown() {
         {/* Dropdown — fixed position breaks out of sticky header stacking context */}
         {isOpen && (
           <div
-            className="fixed w-80 bg-white dark:bg-[#1a1a1a] border border-neutral-200/70 dark:border-zinc-700 rounded-2xl shadow-2xl overflow-hidden"
+            role="region" aria-label="Notifications"
+            className="fixed w-[min(20rem,calc(100vw-1.5rem))] bg-white dark:bg-[#1a1a1a] border border-neutral-200/70 dark:border-zinc-700 rounded-2xl shadow-2xl overflow-hidden"
             style={{
               animation: 'fadeDown 0.15s ease-out',
+              maxHeight: 'calc(100dvh - 84px)',
               // Position it below the header (60px) on the right side
               top: '68px',
               right: (() => {
@@ -93,8 +98,9 @@ export default function NotificationsDropdown() {
               </div>
               {unreadCount > 0 && (
                 <button
+                  type="button"
                   onClick={markAllAsRead}
-                  className="text-[11px] text-[#1b6b51] font-bold hover:underline cursor-pointer bg-transparent border-none p-0"
+                  className="text-[11px] text-[#1b6b51] font-bold hover:underline cursor-pointer bg-transparent border-none px-1 py-2"
                 >
                   Mark all read
                 </button>
@@ -112,6 +118,10 @@ export default function NotificationsDropdown() {
                   <div
                     key={notif.id}
                     onClick={() => toggleRead(notif.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRead(notif.id); } }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${notif.unread ? 'Unread: ' : ''}${notif.title}. ${notif.message}`}
                     className={`flex items-start gap-3 px-4 py-3.5 hover:bg-neutral-50 transition-colors cursor-pointer relative ${
                       notif.unread ? 'bg-emerald-50/20' : ''
                     }`}
@@ -119,7 +129,7 @@ export default function NotificationsDropdown() {
                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
                       notif.unread ? 'bg-[#e6f9f1] text-[#1b6b51]' : 'bg-neutral-100 text-neutral-400'
                     }`}>
-                      <IoLeaf className="text-sm" />
+                      <IoLeaf className="text-sm" aria-hidden="true" />
                     </div>
 
                     <div className="flex-grow min-w-0 pr-3">
@@ -138,7 +148,7 @@ export default function NotificationsDropdown() {
                     </div>
 
                     {notif.unread && (
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#1b6b51]" />
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#1b6b51]" aria-hidden="true" />
                     )}
                   </div>
                 ))
@@ -149,6 +159,7 @@ export default function NotificationsDropdown() {
       </div>
 
       <style>{`
+        @media (prefers-reduced-motion: reduce) { [role="region"] { animation: none !important; } }
         @keyframes fadeDown {
           from { opacity: 0; transform: translateY(-6px); }
           to   { opacity: 1; transform: translateY(0); }

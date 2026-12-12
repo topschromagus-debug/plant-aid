@@ -17,8 +17,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
 import {buildGeminiPrompt} from './buildGeminiPrompt'
-const GEMINI_API_KEY = (import.meta.env.VITE_GEMINI_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
-const GEMINI_BASE    = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { apiFetch, ApiAuthError, backendConfigMessage } from '../../../service/apiClient';
 
 import {GEMINI_MODELS} from '../constant/gemeni_model'
 import {
@@ -39,36 +38,40 @@ import {
 
 
 async function tryModel(model, prompt, imageParts = []) {
-  const url = `${GEMINI_BASE}/${model}:generateContent?key=${GEMINI_API_KEY}`;
-
-  const response = await fetch(url, {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }, ...imageParts] }],
-      generationConfig: {
-        temperature:      0.3,
-        // Room for "thinking" models (2.5 Flash, 3.x) so the JSON is not cut off
-        maxOutputTokens:  8192,
-        responseMimeType: 'application/json',
+  // The Gemini key stays on the server: /api/gemini adds it and relays Google's reply.
+  const response = await apiFetch('/api/gemini', {
+    method: 'POST',
+    timeoutMs: 58_000,
+    json: {
+      action: 'generate',
+      model,
+      request: {
+        contents: [{ parts: [{ text: prompt }, ...imageParts] }],
+        generationConfig: {
+          temperature:      0.3,
+          // Room for "thinking" models (2.5 Flash, 3.x) so the JSON is not cut off
+          maxOutputTokens:  8192,
+          responseMimeType: 'application/json',
+        },
       },
-    }),
+    },
   });
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
     const kind    = classifyGeminiError(response.status, errText);
 
+    if (response.status === 503 && /not_configured/.test(errText)) {
+      throw new Error(backendConfigMessage(503, 'AI analysis'));
+    }
+    if (response.status === 401 && /unauthorized/.test(errText)) {
+      throw new ApiAuthError();
+    }
     if (kind === 'key') {
-      // Show Google's own reason and the last 4 characters of the key that
-      // the app is actually using, so it is easy to see if the new key loaded.
-      let reason = '';
+      let reason;
       try { reason = JSON.parse(errText)?.error?.message || ''; } catch { reason = ''; }
-      const tail = String(GEMINI_API_KEY || '').trim().slice(-4) || 'none';
-      console.error('[PlantAnalysis] Gemini key rejected:', response.status, reason);
-      throw new Error(
-        `Gemini rejected the API key (key ending in ${tail}): ${reason.slice(0, 160) || response.status}. Check VITE_GEMINI_API_KEY in my-app/.env, then restart npm run dev.`,
-      );
+      console.error('[PlantAnalysis] Gemini key rejected by Google:', response.status);
+      throw new Error(`The server's Gemini API key was rejected${reason ? `: ${reason.slice(0, 160)}` : ''}. The app owner needs to update GEMINI_API_KEY.`);
     }
 
     // 404 = model not available, 429 = limit reached, 500/503 = busy.
@@ -119,7 +122,7 @@ async function discoverModels() {
   if (discoveryTried) return [];
   discoveryTried = true;
   try {
-    const res = await fetch(`${GEMINI_BASE}?key=${GEMINI_API_KEY}&pageSize=200`);
+    const res = await apiFetch('/api/gemini', { method: 'POST', json: { action: 'models' }, timeoutMs: 12_000 });
     if (!res.ok) return [];
     const models = pickModelsFromList(await res.json());
     modelTracker.setDiscovered(models);
@@ -152,10 +155,6 @@ async function tryModels(models, prompt, imageParts, attempts) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function callGeminiApi(prompt, imageParts = []) {
-  if (!GEMINI_API_KEY) {
-    throw new Error('[PlantAnalysis] VITE_GEMINI_API_KEY is not set in your .env file.');
-  }
-
   const attempts = [];
 
   // 1. Known models (skipping ones that are missing or resting)

@@ -1,5 +1,6 @@
 
 import { useNavigate } from 'react-router-dom';
+import PlantThumb from '../../../components/PlantThumb';
 import {
   careLevel,
   sunlightLabel,
@@ -12,7 +13,6 @@ export default function PlantRow({ plant, isAdded, isToggling, onToggleGarden })
   const level   = careLevel(plant.wateringFrequency);
   const sunLabel = sunlightLabel(plant.sunlight);
   const navigate = useNavigate();
-  const fallbackImage = 'https://placehold.co/150x150/ecfdf5/10b981?text=Plant';
 
   return (
     <div
@@ -24,17 +24,7 @@ export default function PlantRow({ plant, isAdded, isToggling, onToggleGarden })
       <div className="flex items-center gap-4 w-full md:w-2/5 cursor-pointer"
        onClick={() => navigate(`/plants/${plant.id}`)}
       >
-        <div className="w-14 h-14 rounded-2xl bg-emerald-50 flex-shrink-0 overflow-hidden border border-zinc-100">
-          <img 
-            className="w-full h-full object-cover" 
-            src={plant.imageUrl || fallbackImage} 
-            alt={plant.name}
-            onError={(e) => {
-              e.target.onerror = null; // Prevents infinite looping if placeholder fails
-              e.target.src = fallbackImage;
-            }} 
-          />
-        </div>
+        <PlantThumb src={plant.imageUrl} className="h-14 w-14 rounded-2xl border border-zinc-100" />
         <div className="flex flex-col min-w-0">
           <span className="text-sm font-bold text-zinc-900 tracking-tight leading-tight truncate">{plant.name}</span>
           <span className="text-xs italic text-zinc-400 font-medium truncate">{plant.scientificName}</span>

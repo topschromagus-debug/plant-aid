@@ -1,0 +1,42 @@
+// Pure presentation rules for the scanner, kept out of the component so they
+// can be tested without a DOM.
+
+/**
+ * Visual state of the scanning guide, derived from the REAL validation result.
+ *   neutral  waiting for a plant (nothing to judge yet)
+ *   warning  the user must reposition (distance, centring, framing)
+ *   error    a critical image problem (light, blur) that blocks analysis
+ *   success  conditions are suitable for capture
+ */
+export function guideTone(analysis) {
+  const fb = analysis?.feedback;
+  if (!fb) return 'neutral';
+  if (fb.ready) return 'success';
+  const key = fb.key;
+  if (key === 'starting' || key === 'no_subject') return 'neutral';
+  if (key === 'dark' || key === 'bright' || key === 'blurry') return 'error';
+  return 'warning';
+}
+
+export const TONE_CLASSES = {
+  neutral: 'border-white/80 border-dashed',
+  warning: 'border-amber-300 border-dashed',
+  error: 'border-red-400',
+  success: 'border-emerald-400',
+};
+
+export const TONE_PILL = {
+  neutral: 'bg-black/70 text-white',
+  warning: 'bg-amber-400 text-black',
+  error: 'bg-red-600 text-white',
+  success: 'bg-emerald-400 text-black',
+};
+
+/**
+ * An analysis result only applies to the geometry it was computed for. After a
+ * resize or mode change the previous box must not be drawn on the new layout.
+ */
+export function analysisMatches(analysis, { frameW, frameH, profileId }) {
+  if (!analysis?.frame) return false;
+  return Math.abs(analysis.frame.w - frameW) <= 1 && Math.abs(analysis.frame.h - frameH) <= 1 && analysis.profileId === profileId;
+}

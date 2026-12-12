@@ -10,6 +10,9 @@ import { getSeason } from '../utils/season';
 import { weatherIcon } from '../../Setting/utils/weather';
 import { dayCareAdvice } from '../../../service/careLogic';
 import { mergeTodayWithCurrent, WEATHER_REFRESH_MS } from '../../../service/weatherLogic';
+import { useAuth } from '../../Auth/Service/AuthContext';
+import { db } from '../../../firebase/firebase';
+import { syncUserGeo } from '../../../service/pushClient';
 
 import { MdLocationOn, MdRefresh, MdSunny } from 'react-icons/md';
 import {
@@ -183,6 +186,8 @@ function DayDetail({ day, isToday }) {
 // ─────────────────────────────────────────────────────────────
 
 export default function WeatherInsight({ onWeatherLoaded } = {}) {
+  const { currentUser } = useAuth();
+  const uid = currentUser?.uid ?? null;
   const [weather,  setWeather]  = useState(null);
   const [forecast, setForecast] = useState(null);
   const [loading,  setLoading]  = useState(true);
@@ -197,6 +202,8 @@ export default function WeatherInsight({ onWeatherLoaded } = {}) {
     setError(null);
     try {
       const { lat, lon } = await getUserLocation();
+      // Let the scheduled server run check the weather for this place (rounded to ~1 km).
+      syncUserGeo(uid, db, lat, lon).catch(() => {});
       // One location lookup, two calls. A forecast failure must not
       // take down current conditions, so it degrades to null.
       const [current, daily] = await Promise.all([
@@ -211,7 +218,8 @@ export default function WeatherInsight({ onWeatherLoaded } = {}) {
       setWeather(current);
       setForecast(merged);
       setSelectedIdx(0);
-      setUpdatedAt(new Date());
+      // Honest 'Updated' time: when the provider data was really fetched, not when we drew it.
+      setUpdatedAt(current?.fetchedAt instanceof Date ? current.fetchedAt : new Date());
       onLoadedRef.current?.(current, merged);
     } catch (err) {
       console.error('Weather load error:', err);
@@ -219,7 +227,7 @@ export default function WeatherInsight({ onWeatherLoaded } = {}) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [uid]);
 
   useEffect(() => { load(); }, [load]);
 

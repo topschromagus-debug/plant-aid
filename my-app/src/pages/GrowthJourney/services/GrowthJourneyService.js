@@ -214,6 +214,23 @@ export async function addStageLog(userPlantId, stage, note = '') {
   return created.id;
 }
 
+/** Stage-log entry that records the scan evidence behind an automatic change. */
+export async function addDetailedStageLog({ userId, userPlantId, stage, observedStage, confidence, evidence, note, scanId }) {
+  const created = await createDocOnlineFirst(userId, 'stageLogs', {
+    userId,
+    userPlantId,
+    stage,
+    observedStage: observedStage ?? null,
+    confidence: confidence ?? null,
+    evidence: Array.isArray(evidence) ? evidence.slice(0, 3) : [],
+    source: 'scan',
+    scanId: scanId ?? null,
+    note,
+    loggedAt: Timestamp.now(),
+  });
+  return created.id;
+}
+
 export async function deleteStageLog(stageLogId) {
   const userId = getActiveUserId();
   await deleteDocOnlineFirst(userId, 'stageLogs', stageLogId);

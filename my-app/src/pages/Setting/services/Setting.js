@@ -143,4 +143,11 @@ export const DEFAULT_SETTINGS = {
   diseaseAlerts:     true,
   communityUpdates:  false,
   pushNotifications: true,
+  notificationSoundEnabled: true, // in-app sound while PlantAid is open; independent of push/in-app delivery
+  // push categories (unset = on on the server)
+  overdueReminders:   true,
+  weatherAdjustments: true,
+  progressReminders:  true,
+  autoSaveScans:      true, // save every scanned plant to My Collection automatically
+  scannerViewMode:    'auto', // camera view in the scanner: auto | fit | fill
 };

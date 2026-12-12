@@ -20,10 +20,14 @@ import {
 import {UploadPrompt,ScanningState,ErrorState,NotPlantState,QuickResult} from './index'
 import { useScanCache } from '../pages/DiagnosticScan/hooks/useScanCache';
 import { runAnalysisPipeline } from '../pages/DiagnosticScan/services/PlantAnalysis';
-import { saveScanToGarden } from '../pages/GardenDashboard/services/GardenService';
+import { saveScanToCollection } from '../service/autoSave';
+import { applyScanGrowthObservation } from '../service/growthAuto';
 import {PhotoModeModal} from './index'; 
 import { ScanSuccessModal } from '../pages/DiagnosticScan/components/index';
 import ScanTips from './ScanTips';
+import QualityReport from '../scan/QualityReport';
+import LiveScanner from '../scan/LiveScanner';
+import { useScannerViewMode } from '../scan/useScannerViewMode';
 
 const MAX_BATCH = 9;
 const MIN_BATCH = 3;
@@ -31,14 +35,18 @@ const MIN_BATCH = 3;
 
 export default function CameraSheet({ onClose }) {
   const { currentUser } = useAuth();
+  const [viewMode, setViewMode] = useScannerViewMode();
   const userId   = currentUser?.uid ?? null;
   const navigate = useNavigate();
   const fileRef  = useRef(null);
+  const lastFilesRef = useRef([]);
 
   const [preview,   setPreview]   = useState('');
   const [scanning,  setScanning]  = useState(false);
   const [result,    setResult]    = useState(null);
   const [scanError, setScanError] = useState(null);
+  const [qualityError, setQualityError] = useState(null);
+  const [live, setLive] = useState(null); // live camera: { multi }
   const [successModalOpen, setSuccessModalOpen] = useState(false);
   const [successPlantData, setSuccessPlantData] = useState(null);
   const [scanIdState,      setScanIdState]      = useState(null);
@@ -61,16 +69,18 @@ export default function CameraSheet({ onClose }) {
     return () => { document.body.style.overflow = ''; };
   }, []);
 
-  const handleFile = useCallback(async (fileOrFiles) => {
+  const handleFile = useCallback(async (fileOrFiles, meta = {}) => {
     const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
     const valid = files.filter((f) => f && f.type?.startsWith('image/'));
     if (valid.length === 0) return;
     if (!userId) { setScanError('Please sign in to scan plants.'); return; }
 
+    lastFilesRef.current = valid;
     const localUrl = URL.createObjectURL(valid[0]);
     setPreview(localUrl);
     setResult(null);
     setScanError(null);
+    setQualityError(null);
     setScanning(true);
 
   
@@ -78,7 +88,7 @@ export default function CameraSheet({ onClose }) {
     setSuccessPlantData(null);
 
     try {
-      const { scanId, result: scanResult } = await runScanPipeline(userId, valid.length === 1 ? valid[0] : valid, {});
+      const { scanId, result: scanResult } = await runScanPipeline(userId, valid.length === 1 ? valid[0] : valid, { mode: meta.mode, profileId: meta.profileId, purposeId: meta.purposeId });
       setResult(scanResult);
       setScanIdState(scanId);
       setSaveMessage(null);
@@ -105,10 +115,49 @@ export default function CameraSheet({ onClose }) {
         });
         // The pop-up shows the result AND the problems & tips for this plant.
         setSuccessModalOpen(true);
+
+        // Automatic save (idempotent; honours the user's setting). Runs in the
+        // background; the "added to My Collection" message appears only once it is stored.
+        const savePlantData = {
+          commonName:     topMatch?.commonNames?.[0] || topMatch?.name || 'Unknown Plant',
+          scientificName: topMatch?.name || '',
+          imageSrc:       topMatch?.imageUrl || '',
+          healthStatus:   scanResult.isHealthy ? 'Healthy' : 'Needs Attention',
+          anomalies:      [
+                            ...(scanResult.diseases ?? []).map(d => d.commonNames?.[0] || d.name),
+                            ...conditionProblemTitles(scanResult.condition),
+                          ].join(', ') || 'None',
+        };
+        (async () => {
+          let analysis = null;
+          try {
+            const res = await runAnalysisPipeline(userId, scanId, scanResult);
+            analysis = res?.analysis ?? null;
+            if (analysis) saveCache({ analysis });
+          } catch (aiErr) {
+            console.warn('Quick scan analysis failed, saving without it:', aiErr?.message ?? aiErr);
+          }
+          const saved = await saveScanToCollection({ userId, scanId, plantData: savePlantData, analysis, files: valid });
+          if (['saved', 'exists', 'followup'].includes(saved.status)) {
+            setSavedUserPlantId(saved.userPlantId);
+            applyScanGrowthObservation({
+              userId, userPlantId: saved.userPlantId, scanId,
+              observation: scanResult.condition?.findings?.growth ?? null, quality: scanResult.imageQuality ?? null,
+            });
+            setSaveMessage({ ok: true, text: `${savePlantData.commonName} was added to My Collection.` });
+          } else if (saved.status === 'failed') {
+            setSaveMessage({ ok: false, text: `${saved.error || 'Could not save.'} You can save it manually.` });
+          }
+        })();
       }
     } catch (err) {
-      console.error('Quick scan error:', err);
-      setScanError('Scan failed. Please try again.');
+      if (err?.name === 'ScanQualityError') {
+        setQualityError(err);
+        setPreview('');
+      } else {
+        console.error('Quick scan error:', err);
+        setScanError(err?.message || 'Scan failed. Please try again.');
+      }
     } finally {
       setScanning(false);
     }
@@ -132,13 +181,7 @@ export default function CameraSheet({ onClose }) {
     setPendingAction(null);
 
     if (action === 'camera') {
-      if (mode === 'single') {
-        cameraInputRef.current?.click();
-      } else {
-        setBatch([]);
-        setMultiActive(true);
-        cameraInputRef.current?.click();
-      }
+      setLive({ multi: mode !== 'single' });
     } else if (action === 'upload') {
       if (mode === 'single') {
         fileRef.current?.click();
@@ -211,7 +254,12 @@ export default function CameraSheet({ onClose }) {
         // Still save the plant even if the AI analysis is unavailable.
         console.warn('Quick scan analysis failed, saving without it:', aiErr?.message ?? aiErr);
       }
-      const newUserPlantId = await saveScanToGarden(userId, successPlantData, analysis, scanIdState);
+      const saved = await saveScanToCollection({
+        userId, scanId: scanIdState, plantData: { ...successPlantData, imageSrc: result?.suggestions?.[0]?.imageUrl || '' },
+        analysis, files: lastFilesRef.current, force: true,
+      });
+      if (saved.status === 'failed') throw new Error(saved.error);
+      const newUserPlantId = saved.userPlantId;
       // Saved: keep the pop-up open so the user can keep reading the tips
       // and tap "Remind me to check this plant in 3 days".
       setSavedUserPlantId(newUserPlantId || 'saved');
@@ -271,7 +319,18 @@ export default function CameraSheet({ onClose }) {
         </div>
 
         <div className="px-5 py-5 flex flex-col gap-4">
-          {!preview && !scanning && !result && !multiActive && (
+          {live && (
+            <LiveScanner
+              multi={live.multi}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onClose={() => setLive(null)}
+              onFallback={() => { setLive(null); cameraInputRef.current?.click(); }}
+              onComplete={(files, meta) => { setLive(null); handleFile(files.length === 1 ? files[0] : files, meta); }}
+            />
+          )}
+
+          {!preview && !scanning && !result && !multiActive && !qualityError && (
             <UploadPrompt
               onFile={handleFile}
               onTakePhoto={() => openModeModal('camera')}
@@ -370,6 +429,8 @@ export default function CameraSheet({ onClose }) {
             </div>
           )}
           {scanning && <ScanningState preview={preview} />}
+          <QualityReport error={qualityError} onRetake={() => { setQualityError(null); handleReset(); }} onDismiss={() => setQualityError(null)} />
+
           {scanError && !scanning && (
             <ErrorState message={scanError} onRetry={handleReset} />
           )}

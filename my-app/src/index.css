@@ -5,6 +5,9 @@
 /* 2. Self-hosted Google Font */
 @import "@fontsource/plus-jakarta-sans";
 
+/* Dark-mode remap for classes the base layer below does not cover (generated) */
+@import "./styles/dark-gaps.css";
+
 /* 3. Design tokens */
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
@@ -18,6 +21,24 @@
   --color-muted:       #47464a;
   --color-line:        #c8c5ca;
   --color-lav:         #eeedf7;
+
+  /* Semantic tokens — values flip in :root.dark (section 6). Prefer these in new code:
+     bg-card, bg-subtle, text-ink, text-muted, text-faint, border-line, text-brand-text,
+     bg-success-soft / text-success, etc. */
+  --color-card:          #ffffff;
+  --color-subtle:        #f4f2fd;
+  --color-faint:         #5f5d63;
+  --color-brand-text:    #1b6b51;
+  --color-on-brand:      #ffffff;
+  --color-focus:         #1b6b51;
+  --color-success:       #0f6e56;
+  --color-success-soft:  #e6f9f1;
+  --color-warning:       #92400e;
+  --color-warning-soft:  #fef3c7;
+  --color-danger:        #ba1a1a;
+  --color-danger-soft:   #ffdad6;
+  --color-info:          #0369a1;
+  --color-info-soft:     #e0f2fe;
 }
 
 /* 4. Global base */
@@ -59,9 +80,18 @@ body {
    own `dark:` utility for that property, so explicit dark styling always wins.
    ============================================================ */
 html { color-scheme: light; }
-:root.dark { color-scheme: dark; --color-surface: #0f0f0f; --color-ink: #f4f4f5; --color-muted: #b0b0b8; --color-line: #3f3f46; --color-lav: #26262b; }
+:root.dark {
+  color-scheme: dark;
+  --color-surface: #0f0f0f; --color-ink: #f4f4f5; --color-muted: #b0b0b8; --color-line: #3f3f46; --color-lav: #26262b;
+  --color-card: #1c1c1f; --color-subtle: #26262b; --color-faint: #9a9aa3;
+  --color-brand-text: #4fc79b; --color-focus: #4fc79b;
+  --color-success: #6ee7b7; --color-success-soft: rgba(52,211,153,.14);
+  --color-warning: #fcd34d; --color-warning-soft: rgba(245,158,11,.16);
+  --color-danger: #fca5a5;  --color-danger-soft: rgba(239,68,68,.16);
+  --color-info: #7dd3fc;    --color-info-soft: rgba(14,165,233,.16);
+}
 :root.dark body { background: #0f0f0f; color: #f4f4f5; }
-:root.dark ::placeholder { color: #75757e; }
+:root.dark ::placeholder { color: #9a9aa3; opacity: 1; }
 :root.dark ::selection { background: rgba(52,211,153,.3); }
 :root.dark input, :root.dark textarea, :root.dark select { color-scheme: dark; }
 
@@ -156,3 +186,65 @@ html { color-scheme: light; }
 :where(.dark) [class~="bg-[#ffdad6]/20"]:not([class*="dark:bg-"]) { background-color: rgba(239,68,68,.12); }
 :where(.dark) [class~="hover:bg-[#ffdad6]/40"]:hover:not([class*="dark:hover:bg-"]) { background-color: rgba(239,68,68,.20); }
 :where(.dark) [class~="border-[#ffdad6]"]:not([class*="dark:border-"]) { border-color: rgba(239,68,68,.35); }
+
+/* ============================================================
+   7. Accessibility + motion foundations
+   ============================================================ */
+/* Visible keyboard focus everywhere; mouse/touch clicks stay clean.
+   Buttons, links and ARIA widgets win over per-component `focus:outline-none`; text fields keep their own ring. */
+:is(a, button, summary, [role="button"], [role="tab"], [role="switch"], [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--color-focus) !important;
+  outline-offset: 2px !important;
+}
+:where(input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+/* Smooth, cheap theme switch: only colour properties, only while the theme is flipping. */
+html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, fill .18s ease, stroke .18s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Plant photos always keep their true colours, regardless of theme. */
+img, video, canvas { color-scheme: normal; }
+
+/* ============================================================
+   8. Responsive foundations
+   ============================================================ */
+/* Mobile browsers resize the viewport as the address bar shows/hides; dvh tracks it (vh fallback kept). */
+@supports (min-height: 100dvh) {
+  .min-h-screen { min-height: 100dvh; }
+  .h-screen { height: 100dvh; }
+}
+/* Long unbroken strings (plant names, URLs, AI text) must wrap instead of forcing horizontal scroll. */
+body { overflow-wrap: anywhere; }
+/* Keep native form controls from zooming iOS Safari on focus. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: max(16px, 1em); }
+}
+/* Comfortable touch targets for icon-only controls on touch devices. */
+@media (pointer: coarse) {
+  button[aria-label]:not([class*="min-h-"]):not([class*="h-1"]):not([class*="w-1"]) { min-width: 40px; min-height: 40px; }
+}
+
+/* ============================================================
+   9. Light-mode contrast floor (WCAG AA)
+   zinc-300/400 on white measure ~1.5-2.6:1, too faint for captions, dates and empty states.
+   Raise them for light surfaces only; text inside intentionally dark panels (camera, dark buttons) is untouched.
+   ============================================================ */
+html:not(.dark) .text-zinc-400:not(:is([class*="bg-zinc-9"], [class*="bg-black"], [class*="from-zinc-9"], .bg-zinc-800) *):not([class*="dark:text-"]):not([class*="bg-zinc-9"]) { color: #6b6b74; }
+html:not(.dark) .text-zinc-300:not(:is([class*="bg-zinc-9"], [class*="bg-black"], [class*="from-zinc-9"], .bg-zinc-800) *):not([class*="dark:text-"]):not([class*="bg-zinc-9"]) { color: #75757e; }
+html:not(.dark) .placeholder\:text-zinc-400::placeholder,
+html:not(.dark) .placeholder\:text-zinc-300::placeholder,
+html:not(.dark) .placeholder\:text-\[\#c8c5ca\]::placeholder,
+html:not(.dark) .placeholder\:text-\[\#78767b\]::placeholder { color: #6b6b74; opacity: 1; }

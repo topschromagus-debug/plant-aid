@@ -95,7 +95,7 @@ export default function ProgressView({ masterPlant, userPlant, journals = [], re
           <div>
             <div className="h-1.5 w-full bg-[#c8c5ca] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#1b6b51] rounded-full transition-all duration-700"
+                className="h-full bg-[#1b6b51] dark:bg-[#4fc79b] rounded-full transition-all duration-700"
                 style={{ width: `${Math.max(progressPct, journalCount > 0 ? 2 : 0)}%` }}
               />
             </div>
@@ -133,11 +133,11 @@ export default function ProgressView({ masterPlant, userPlant, journals = [], re
             </div>
             <div className="flex items-center gap-3 text-[10px] text-[#47464a] uppercase tracking-widest">
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#1b6b51] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#1b6b51] dark:bg-[#4fc79b] inline-block" aria-hidden="true" />
                 Care tasks done
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#1b6b51]/35 inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#1b6b51]/35 dark:bg-[#4fc79b]/40 inline-block" aria-hidden="true" />
                 Journal logs
               </span>
             </div>
@@ -152,22 +152,22 @@ export default function ProgressView({ masterPlant, userPlant, journals = [], re
             <div className="flex items-end gap-2 h-36">
               {bars.map((bar) => (
                 <div key={bar.key} className="flex-1 flex flex-col items-center gap-1">
-                  <span className={`text-[9px] font-bold ${bar.total ? 'text-[#1b6b51]' : 'text-transparent'}`}>
+                  <span className={`text-[10px] font-bold ${bar.total ? 'text-[#1b6b51]' : 'text-transparent'}`}>
                     {bar.total}
                   </span>
                   <div className="w-full flex flex-col justify-end" style={{ height: '88px' }}>
                     <div
-                      className="w-full rounded-t-sm bg-[#1b6b51]/35"
+                      className="w-full rounded-t-sm bg-[#1b6b51]/35 dark:bg-[#4fc79b]/40"
                       style={{ height: `${(bar.logs / maxVal) * 100}%` }}
                       title={`${bar.logs} journal log(s)`}
                     />
                     <div
-                      className={`w-full bg-[#1b6b51] ${bar.logs ? '' : 'rounded-t-sm'}`}
+                      className={`w-full bg-[#1b6b51] dark:bg-[#4fc79b] ${bar.logs ? '' : 'rounded-t-sm'}`}
                       style={{ height: `${(bar.care / maxVal) * 100}%` }}
                       title={`${bar.care} care task(s) done`}
                     />
                   </div>
-                  <span className={`text-[9px] font-bold ${bar.active ? 'text-[#1b6b51]' : 'text-[#47464a]'}`}>
+                  <span className={`text-[10px] font-bold ${bar.active ? 'text-[#1b6b51]' : 'text-[#47464a]'}`}>
                     {bar.month}
                   </span>
                 </div>

@@ -4,6 +4,7 @@
 // ============================================================
 
 import  { useState, useEffect, useRef, useCallback } from 'react';
+import { friendlyError } from '../../../utils/friendlyError';
 import { useAuth } from '../../Auth/Service/AuthContext';
 import { Topbar, FullPageLoader, MobileNav } from '../../../components/index';
 
@@ -72,7 +73,7 @@ export default function Profile() {
       setProfile((p) => ({ ...p, name: newName }));
       showToast('Name updated.');
     } catch (err) {
-      showToast(err.message || 'Failed to update name.', 'error');
+      showToast(friendlyError(err, 'Failed to update name.'), 'error');
     } finally {
       setSavingName(false);
     }

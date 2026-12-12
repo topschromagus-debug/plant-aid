@@ -18,9 +18,9 @@ import { fetchGardenPlants } from '../../../service/careSchedule';
 import { incrementTipViews } from '../services/PlantTip';
 import { AllTipsGrid, DeepDiveModal } from '../components/index';
 import PlantProblemPanel from '../components/PlantProblemPanel';
+import PlantThumb from '../../../components/PlantThumb';
 
 const CATEGORIES = ['All', 'My Garden', 'Flowering', 'Foliage', 'Herbal', 'Ornamental', 'Succulents', 'Other'];
-const FALLBACK_IMG = 'https://placehold.co/150x150/ecfdf5/10b981?text=Plant';
 
 function PlantCard({ plant, inGarden, onOpen }) {
   return (
@@ -28,12 +28,7 @@ function PlantCard({ plant, inGarden, onOpen }) {
       onClick={onOpen}
       className="group flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-3 text-left transition-all hover:border-emerald-400 hover:shadow-md"
     >
-      <img
-        src={plant.imageUrl || FALLBACK_IMG}
-        alt={plant.name}
-        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMG; }}
-        className="h-14 w-14 flex-shrink-0 rounded-xl object-cover bg-emerald-50"
-      />
+            <PlantThumb src={plant.imageUrl} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-zinc-900">{plant.name}</p>
         <p className="truncate text-xs italic text-zinc-400">{plant.scientificName}</p>
@@ -192,12 +187,7 @@ export default function PlantTips() {
           <div className="absolute inset-0 bg-black/50" onClick={() => setSelected(null)} />
           <div className="relative w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#fbf8ff] p-5 sm:p-7 shadow-2xl">
             <div className="mb-4 flex items-start gap-3">
-              <img
-                src={selected.imageUrl || FALLBACK_IMG}
-                alt={selected.name}
-                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_IMG; }}
-                className="h-16 w-16 flex-shrink-0 rounded-2xl object-cover bg-emerald-50"
-              />
+              <PlantThumb src={selected.imageUrl} className="h-16 w-16 rounded-2xl" iconClassName="text-3xl" />
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">{selected.category}</p>
                 <h3 className="text-xl font-bold leading-tight">{selected.name}</h3>

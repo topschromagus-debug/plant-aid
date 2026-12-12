@@ -9,7 +9,7 @@ export default function HelpModal({ isOpen, onClose }) {
   const faqs = [
     { q: 'How do I add a plant?',           a: 'Navigate to the Plant Directory from the bottom nav, search for your plant, and tap "Add to Garden".' },
     { q: 'How does the AI scanner work?',   a: 'Go to Diagnostic Scan, upload or take a photo. Plant.id API identifies the species and Gemini provides a detailed care analysis.' },
-    { q: 'Why is my weather data static?',  a: 'Weather pulls from OpenWeatherMap using your location. Ensure VITE_WEATHER_API is set in your .env file.' },
+    { q: 'Why is my weather data static?',  a: 'Weather pulls from OpenWeatherMap using your location. If it never loads, the app owner needs to set WEATHER_API_KEY on the server.' },
     { q: 'Can I delete a plant?',           a: 'Yes — open the plant detail from My Garden and tap the trash icon. This removes it from your userPlants collection.' },
     { q: 'How do reminders work?',          a: "Reminders are stored in Firestore. The Dashboard shows today's and upcoming tasks. Tap a reminder to mark it complete." },
   ];

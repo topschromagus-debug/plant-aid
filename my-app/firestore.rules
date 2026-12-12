@@ -1,60 +1,136 @@
-// RECOMMENDED Firestore security rules for Plant Aid.
-//
-// NOT DEPLOYED and NOT TESTED against the emulator — the repo previously had no
-// rules file, so whatever is live in the Firebase console is unknown to us.
-// Compare with the console, test in the Firebase Emulator, then deploy with
-// `firebase deploy --only firestore:rules`.
-//
-// Principle: every user-owned collection is readable/writable only by its owner,
-// enforced on the server (frontend checks alone can be bypassed).
 rules_version = '2';
+
+// PlantAid Firestore rules.
+//
+// IMPORTANT: these were written from the collections the code uses; the rules
+// currently deployed on your Firebase project were not visible to the author.
+// Review them, then deploy with:   firebase deploy --only firestore:rules
+// Test first in the Firebase console "Rules Playground" or the emulator.
+//
+// Privileged writes (device tokens, weather cache, cron lock) are done by the
+// server with the Admin SDK, which bypasses these rules.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-    function ownsExisting() { return isOwner(resource.data.userId); }
-    function creatingOwn() { return isOwner(request.resource.data.userId); }
-    // userId may never be changed to hand a record to someone else
-    function sameOwner() { return request.resource.data.userId == resource.data.userId; }
-
-    // Owner-only collections that carry a `userId` field.
-    match /userPlants/{id}          { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-    match /identificationHistory/{id} { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-    match /plantAnalysis/{id}       { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-    match /reminders/{id}           { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-    match /journals/{id}            { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-    match /stageLogs/{id}           { allow read, delete: if ownsExisting(); allow create: if creatingOwn(); allow update: if ownsExisting() && sameOwner(); }
-
-    // Profile/settings document, keyed by the owner's uid.
-    match /users/{uid} { allow read, write: if isOwner(uid); }
-
-    // Login audit trail: owner may read and append; entries are immutable.
-    match /loginHistory/{id} { allow read: if ownsExisting(); allow create: if creatingOwn(); allow update, delete: if false; }
-
-    // Care-tip catalog: readable by signed-in users; the only client write is the
-    // view counter (+1 on `views`).
-    match /plantTips/{id} {
-      allow read: if signedIn();
-      allow update: if signedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views']);
-      allow create, delete: if false;
+    function ownsDoc() { return signedIn() && resource.data.userId == request.auth.uid; }
+    function creatingOwn() { return signedIn() && request.resource.data.userId == request.auth.uid; }
+    function keepsOwner() { return request.resource.data.userId == resource.data.userId; }
+    function plantOwnedByCaller(plantId) {
+      return signedIn() && get(/databases/$(database)/documents/userPlants/$(plantId)).data.userId == request.auth.uid;
     }
 
-    // Shared plant catalog: any signed-in user can read it and add a missing
-    // species (scans create entries). Updates may only touch enrichment fields,
-    // and nobody can delete catalog entries from the client.
+    // ── users ───────────────────────────────────────────────
+    match /users/{uid} {
+      allow read, create, update: if isOwner(uid);
+      allow delete: if false;
+
+      // FCM device tokens: readable by the owner, written ONLY by the server
+      // (api/push.js), so a token can never be attached to another account.
+      match /devices/{deviceId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    // ── per-user documents ──────────────────────────────────
+    match /userPlants/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner();
+    }
+    match /reminders/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner();
+    }
+    match /journals/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner();
+    }
+    match /identificationHistory/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner();
+    }
+    match /plantAnalysis/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner();
+    }
+    // Photos of the user's plants (compressed JPEG data URLs, one per document).
+    match /plantPhotos/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn()
+                    && request.resource.data.keys().hasAll(['userId', 'dataUrl'])
+                    && request.resource.data.dataUrl is string
+                    && request.resource.data.dataUrl.size() < 700000;
+      allow update: if false;
+    }
+    match /loginHistory/{id} {
+      allow read: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update, delete: if false;
+    }
+
+    // Legacy stage logs have no userId: ownership comes from the plant.
+    match /stageLogs/{id} {
+      allow read, update, delete: if plantOwnedByCaller(resource.data.userPlantId);
+      allow create: if plantOwnedByCaller(request.resource.data.userPlantId);
+    }
+
+    // Growth-stage observations from scans (feed the two-photo confirmation rule).
+    match /stageObservations/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if false;
+    }
+
+    // ── schedule adjustment history ─────────────────────────
+    // Create-only: each id is deterministic, so a second write of the same
+    // adjustment is an update and is refused (that is how duplicates are avoided).
+    match /scheduleAdjustments/{id} {
+      allow read: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update, delete: if false;
+    }
+
+    // ── notification history (the bell) ─────────────────────
+    match /notifications/{id} {
+      allow read, delete: if ownsDoc();
+      allow create: if creatingOwn();
+      allow update: if ownsDoc() && keepsOwner()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']);
+    }
+
+    // ── shared reference data ───────────────────────────────
     match /plants/{id} {
-      allow read:   if signedIn();
+      allow read: if signedIn();
       allow create: if signedIn();
-      allow update: if signedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['description','sunlight','wateringFrequency','fertilizerFrequency','growthDays','pests','diseases']);
+      // Care-guide fields may be completed by any signed-in user (AI care guide for a new plant).
+      allow update: if signedIn()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'description', 'sunlight', 'wateringFrequency', 'fertilizerFrequency',
+                         'growthDays', 'pests', 'diseases', 'careGuideSource', 'careGuideUpdatedAt',
+                         'soil', 'pruning', 'precautions', 'humidity', 'temperature'
+                       ]);
       allow delete: if false;
     }
+    match /plantTips/{id} {
+      allow read: if signedIn();
+      allow write: if false; // seed with the Admin SDK
+    }
+    match /weatherCache/{id} {
+      allow read: if signedIn();
+      allow write: if false; // written by the scheduled function
+    }
 
-    // Collections not listed above (users, tips, notifications, …) keep whatever
-    // rules you have today — add explicit owner rules for them before deploying
-    // this file, otherwise they become inaccessible (default deny).
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

@@ -1,0 +1,159 @@
+# PlantAid algorithms
+
+This document describes the algorithms that were **written for PlantAid**, where they live, how they are tested, and what they cannot do. Anything that comes from an outside service is listed separately at the end and is **not** a PlantAid algorithm.
+
+All thresholds below are **provisional engineering defaults**. They were chosen by reasoning and tested only on synthetic images (see "Evaluation"). They have not been tuned or validated on a dataset of real plant photos, and they should be adjusted after real-world testing.
+
+All algorithms are pure ES modules in `src/algorithms/` (no DOM, no network), so they run in the browser, in a Web Worker, in Node tests and in the scheduled server function.
+
+| # | Algorithm | File | Tests |
+|---|-----------|------|-------|
+| 1 | Plant localization + framing guidance | `plantLocalizer.js`, `framing.js`, `scanProfiles.js`, `src/scan/frameAnalyzer.js` | `cvAlgorithms.test.js`, `frameAnalyzer.test.js` |
+| 2 | Image-quality assessment | `imageQuality.js` | `cvAlgorithms.test.js` |
+| 3 | Leaf discoloration measurement | `discoloration.js` | `cvAlgorithms.test.js` |
+| 4 | Structured-findings validation (box + growth) | `healthAssessment.js` | `healthAssessment.test.js` |
+| 5 | Weather-adaptive scheduling rules | `weatherScheduling.js` | `weatherScheduling.test.js`, `tick.test.js` |
+| 6 | Evidence-based growth stage | `growthAssessment.js` | `growthProgressNotify.test.js` |
+| 7 | Scan comparison / progress | `progressCompare.js` | `growthProgressNotify.test.js` |
+| (+) | Notification policy | `notificationPolicy.js` | `growthProgressNotify.test.js`, `tick.test.js` |
+
+---
+
+## 1. Plant localization and framing guidance
+
+**Purpose.** Tell the user, while the camera is open, whether the plant is the right size, centred and fully in view, and give one clear instruction.
+
+**Inputs.** A camera frame downscaled to about 256 px (RGBA), the real frame size, the selected profile (Automatic, Small, Medium, Tall, Wide, Trailing, Large, Leaf close-up) and purpose (identify, health, close-up, follow-up).
+
+**Steps.**
+1. `locatePlant` downsizes to 128 px and classifies each pixel in HSV. Green foliage is accepted directly. Yellow/brown pixels count only when they touch green (so soil and pots are not mistaken for dying leaves). Morphological open/close removes noise; 4-connected components give candidate regions; the largest plausible one becomes the subject.
+2. If there is almost no green (e.g. a purple or white plant), a saliency fallback compares the centre with the colour of the frame border.
+3. `evaluateFraming` computes the occupancy
+
+   `F = max(Wp / Wg, Hp / Hg) × 100`
+
+   where `Wp, Hp` are the width and height of the plant bounding box and `Wg, Hg` the width and height of the guide rectangle (both in pixels of the frame).
+4. The state is chosen in this order: no subject, unreliable, cropped (plant touches the frame edge or leaves the guide), too small (`F < minF`), too large (`F > maxF`), off-centre, otherwise OK. `minF/maxF` default to **55 / 85** (provisional). They depend on the profile (leaf close-up 60/95, large plant 40/90) and a 3-point hysteresis stops flicker at the boundary.
+5. `FeedbackStabilizer` only changes the shown message after 3 consecutive frames and only shows "Ready to scan." after 5 consecutive good frames (and leaves it after 3 bad ones). No API call is made per frame.
+
+**Outputs.** `{ state, F, minF, maxF, aligned, guide, feedback }` with the exact messages: "Move closer to the plant.", "Move farther away.", "Center your plant.", "Keep the entire plant visible.", "Adjust your camera position.", "No plant detected.", "Improve lighting.", "Image is blurry.", "Hold your camera steady.", "Ready to scan."
+
+**Limitations.**
+- It detects *green/vegetation-coloured, textured blobs*, not "plants" in a semantic sense. A green cushion, a green wall or a person in a green shirt can be accepted. **Plant.id's `is_plant` result remains the authority on whether the photo is a plant.**
+- Several plants in one frame are merged or the largest is chosen (`competingSubjects` is reported).
+- No ML model is bundled. A trained detector (e.g. a small TFLite/ONNX model) would be more robust and is the recommended next step if real-world testing shows failures.
+- The guide for "Automatic" follows the detected shape, so it is a hint, not a constraint.
+- The device-tilt hint for angle guides uses the phone orientation sensor only when the browser provides it; PlantAid never claims it knows the camera angle to the plant.
+
+### Camera viewport, guide and coordinate systems (`viewport.js`)
+
+The camera viewport (the video, filling the screen) and the scanning guide (an overlay) are separate. Five coordinate systems are used and converted explicitly:
+
+1. VIDEO: intrinsic camera pixels. 2. STAGE: the on-screen box. 3. VISIBLE: the part of the video actually shown (the whole frame when letterboxed, a centred crop when filled). 4. ANALYSIS: a copy of VISIBLE at most 256 px long. 5. OVERLAY: 0..1 fractions of VISIBLE where the guide and the plant box live.
+
+The video element is positioned explicitly (no `object-fit`), so the mapping is exact. Analysis, guide and the captured photo all use VISIBLE, so validation never compares the guide with pixels the user cannot see, and the saved photo matches the preview. Views: Automatic (fill when at most 40 % of the frame would be cropped, otherwise fit), Fit to screen (whole frame, letterboxed), Fill screen (cropped, no black bars). Mirrored previews flip the overlay boxes. Changing plant shape, view mode or window size never restarts the stream.
+
+Each profile defines `aspect`, optional `aspectLandscape`, `fillViewport`, `scale`, min/max side limits (30 %..96 % of the visible area), `framing.minF/maxF`, `alignFactor` (multiplies the purpose tolerance), `requireWhole` and a positioning text, all in `scanProfiles.js`. These values are provisional and have not been calibrated on real plant photos.
+
+## 2. Image-quality assessment
+
+**Purpose.** Decide whether a photo is good enough to analyse, before spending any Plant.id/Gemini request. The same function is used for the live preview, for captured photos and for uploaded files.
+
+**Parameters** (each returns `passed | warning | failed | unable`): sharpness, brightness, over-exposure, under-exposure, resolution, subject visibility, framing, alignment, stability (live only), obstruction (always `unable`: it cannot be measured reliably, so it is never claimed).
+
+| Parameter | Method | warn / fail (provisional) |
+|-----------|--------|---------------------------|
+| Sharpness | variance of the Laplacian of the grey image at ≤320 px, measured on the subject region when known | < 40 / < 15 |
+| Brightness | mean luma | warn < 60 or > 205, fail < 40 or > 225 |
+| Highlights | share of pixels ≥ 250 | > 10 % / > 30 % |
+| Shadows | share of pixels ≤ 5 | > 20 % / > 45 % |
+| Resolution | shortest image side | < 480 / < 320 px |
+| Subject detail | shortest side of the plant in original pixels | < 160 / < 64 px |
+| Stability (live) | mean absolute difference of 32×32 frame thumbnails | > 6 / > 14 |
+
+**Result.** `{ algorithmVersion, status, analysisAllowed, parameters, failures[], warnings[], instructions[], measurements }`. A *failed or unable critical* parameter (sharpness, brightness, exposure, resolution, subject visibility) sets `analysisAllowed = false`. The photo is then rejected with plain-language reasons and nothing is sent to an AI service. Uploads treat framing/alignment problems as warnings (a tiny subject, `F < 0.6 × minF`, still fails).
+
+**Limitations.** Laplacian variance depends on scene texture: a plain, smooth leaf can look "blurry", and a heavily textured background can make a blurry photo look "sharp". Using the subject region reduces this but does not remove it. Thresholds should be tuned per device class with real photos. The result is stored with the scan (`imageQuality`, without pixels).
+
+## 3. Leaf discoloration measurement
+
+**Purpose.** Report the share of visible leaf area that is discolored, as a *measurement* for tracking over time.
+
+**Formula.** `D = (Ad / Al) × 100`, where `Al` is the area of leaf pixels (healthy green + yellow + brown + dark) and `Ad` the discolored area (yellow, brown, dark spots), counted at ≤384 px and rounded to one decimal.
+
+**Steps.** HSV classification into healthy / yellow / brown / dark; the plant region is used as ROI when known; brown masses that are large compared with the green (probably soil or a pot) or do not touch foliage are excluded; dark pixels count only when enclosed by foliage (so shadows and pot edges are not counted); connected discolored regions with bounding boxes are returned for the overlay and for cross-checking the AI.
+
+**Returns `null` (not a number) when unreliable:** too little leaf, no green "anchor" (< 5 % of the leaf area is healthy green), bad exposure, or image-quality status `failed`. The UI then says "Not measured" and gives the reason.
+
+**What it is not.** It is **not** a health score, **not** a disease diagnosis and **not** disease severity, and the UI says so. Naturally yellow, red, purple or variegated plants, autumn colour, flowers on a leaf and strong white balance shifts will all read as "discolored". Lighting, angle and distance change the result.
+
+## 4. Validation of structured AI findings
+
+Gemini (external) is asked for located issues and a growth observation. PlantAid's own part is the **validation layer** that nothing passes without:
+- Boxes must be normalised fractions 0–1 (`x, y, w, h`). Percent or pixel values, negatives, `NaN`, boxes thinner than 3 % of the image or covering more than 90 % of it are **rejected, never guessed**. The issue is still listed, marked "location not marked", and no box is drawn.
+- Issue names are required; severity ∈ mild/moderate/severe else `null`; at most 6 issues; duplicate boxes with the same name and IoU ≥ 0.7 are merged; `imageIndex` must refer to an attached photo.
+- The growth observation must name a known stage with a confidence; flowers/fruit count only when explicitly `true`.
+- `crossCheckWithMeasurement` marks each issue `corroborated` true/false when a *reliable* colour measurement exists, otherwise `null`.
+
+## 5. Weather-adaptive scheduling
+
+**Purpose.** Adjust automatic watering tasks to the weather, and explain every change.
+
+Version `WEATHER_RULES_VERSION`; parameters in `WEATHER_RULES`: meaningful rain ≥ 2 mm/day or (probability ≥ 70 % and a rain weather code); observed rain ≥ 1 mm in the last hour or a rain code now; at most 2 postponements before a soil inspection is forced; heat ≥ 35 °C; wind ≥ 10 m/s (alert) and ≥ 17 m/s (severe); weather older than 120 minutes is never acted on.
+
+**Rules** (first match wins, per watering task due today):
+
+| Rule | Condition | Effect |
+|------|-----------|--------|
+| `SOIL_DRY_KEEP` | soil checked dry in the last 12 h | keep (soil beats the forecast) |
+| `SOIL_MOIST_DEFER` | soil checked moist in the last 24 h | postpone one day |
+| `INDOOR_KEEP` / `SHELTERED_KEEP` | plant indoors or under a roof | keep |
+| `PLACEMENT_UNKNOWN_KEEP` | placement not set | keep; the app asks the user where the plant lives |
+| `RAIN_FORECAST_POSTPONE` | meaningful rain forecast today, outdoor + exposed | move to tomorrow, notify |
+| `RAIN_UNEXPECTED_POSTPONE` | rain observed now, but the earlier forecast said no | move to tomorrow, notify |
+| `RAIN_CAP_INSPECT` | already postponed twice | stop postponing; create a "check the soil" task |
+| `HEAT_INSPECT` | ≥ 35 °C, outdoor | add a heat-check task |
+| `WIND_PROTECT` / `SEVERE_ALERT` | strong wind / severe weather, outdoor plants | alert only |
+
+Postponement is a *reassessment*, not a promise that the plant was watered: the message says "Check the soil before watering again." Weather unavailable or stale ⇒ no schedule change at all (disclosed in the result).
+
+**Idempotency.** Each decision has a `dedupeKey` (`taskId:ruleId:dayKey`, day in the user's time zone). The adjustment record is created once (deterministic id, create-only); the task is updated only if it is still pending and still at the date the decision was based on; the notification id is deterministic. Running the client check, the scheduled server run, two tabs or two runs in a row cannot move or announce the same task twice. Every adjustment is stored in `scheduleAdjustments` with the previous/new date, the reason, the rule id, the weather values and the time the weather was really fetched.
+
+**Limitations.** Whether a plant is indoors/outdoors/sheltered cannot be inferred from a photo or weather; it is a user setting. Soil moisture is known only if the user records it. Rain observed by a city-level weather station is a proxy for the plant's exact spot.
+
+## 6. Evidence-based growth stage
+
+**Purpose.** Update the growth stage from what a photo *shows*, never from elapsed time.
+
+PlantAid keeps its four display stages (Early Growth, Vegetative Growth, Flowering, Mature) and stores the finer *observed* stage (seedling, vegetative, established, budding, flowering, fruiting, dormant). Budding/flowering require visible flowers/buds and fruiting requires visible fruit.
+
+**Rules** (`GROWTH_THRESHOLDS`, provisional): the observation needs visible evidence and confidence ≥ 0.6; the image-quality status must not be failed/unable. The first photo of a plant sets the baseline at confidence ≥ 0.75. After that, a forward change needs ≥ 0.9 in one photo, or ≥ 0.75 confirmed by the previous photo; a change to an earlier stage needs ≥ 0.85 twice in a row; Flowering ↔ Mature is allowed in both directions. Otherwise the last confirmed stage is kept, the reason is stored and a follow-up is suggested (3 days after a bad photo, 7 days for a pending change, 14 days when uncertain, 30 days routinely).
+
+**Removed.** The earlier rule that advanced the stage after N days, after completed tasks or from journal words was deleted (a regression test checks that it no longer exists).
+
+**Limitations.** The stage observation comes from Gemini, so it can be wrong; the two-photo confirmation and the confidence thresholds limit, but do not eliminate, that. Houseplants that never flower stay "Early/Vegetative/Mature" by observation only.
+
+## 7. Scan comparison and progress charts
+
+`Change = Current − Previous` (in discoloration percentage points) is reported **only for comparable scans**: framing occupancy within 20 points, resolution ratio ≥ 0.4, brightness difference ≤ 35, both purposes either close-up or whole plant, ≥ 6 hours apart, both with a reliable measurement. Changes within ±3 points are "about the same". Non-comparable pairs are shown as "not compared" with the reason. Photos with no reliable measurement are counted, not plotted as zero. With no data the chart shows an empty state.
+
+---
+
+## Evaluation
+
+`node scripts/eval-synthetic.mjs` (reproducible, seeded). **These are synthetic scenes with known ground truth. They show the algorithms behave as designed on controlled images. They are *not* accuracy figures for real plant photos, and no real-photo dataset has been evaluated.**
+
+| Test (synthetic) | Result |
+|------------------|--------|
+| Localizer, 60 random plant ellipses on textured backgrounds | mean IoU 0.971, 100 % ≥ 0.5, 0 missed |
+| Quality, 30 scenes: sharp not rejected / blurred, dark, over-exposed rejected | 30/30, 30/30, 30/30, 30/30 |
+| Discoloration, known yellow area 0–37 % of the leaf | mean absolute error 0.40 percentage points |
+
+Real-world accuracy (different plants, lighting, phones, backgrounds, motion blur, glare) is **unknown** and must be measured with a labelled photo set before any accuracy claim is made. Physical-device testing of the live camera has **not** been performed (see `docs/DEPLOYMENT.md`).
+
+## Outside capabilities (not PlantAid algorithms)
+
+- **Plant.id**: species identification, `is_plant`, its own health probabilities. Used through `/api/plantid`.
+- **Gemini**: care guides, leaf/stem condition description, located issues, growth-stage observation, tips. Used through `/api/gemini`. Output is validated by section 4 before use and is labelled as an AI suggestion in the UI.
+- **OpenWeatherMap**: weather data, through `/api/weather`.
+- **Firebase Cloud Messaging**: push delivery. FCM accepting a message is not proof that a phone displayed it.

@@ -10,7 +10,7 @@ import { useAuth } from '../pages/Auth/Service/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Notification, AddReminderModal } from './index';
 
-import { subscribeNotifications, checkAndNotifyOverdueReminders } from '../service/notificationService';
+import { subscribeNotifications, checkAndNotifyOverdueReminders, markRemindersRead } from '../service/notificationService';
 import { markReminderDone } from '../service/careSchedule';
 import usePhoneReminders from '../hooks/usePhoneReminders';
 import { subscribeLoginHistory } from '../pages/Auth/Service/LoginHistory';
@@ -179,6 +179,7 @@ useEffect(() => {
                     loading={notifLoading}
                     onDismiss={handleDismiss}
                     dismissing={dismissing}
+                onMarkRead={(items) => markRemindersRead(currentUser?.uid, items)}
                   />
                 )}
               </div>

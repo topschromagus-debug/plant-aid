@@ -3,8 +3,10 @@
 export async function convertToJpeg(file, quality = 0.8, maxDimension = 1024) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
 
     img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
       let { width, height } = img;
 
       if (width > maxDimension || height > maxDimension) {
@@ -42,7 +44,10 @@ export async function convertToJpeg(file, quality = 0.8, maxDimension = 1024) {
       );
     };
 
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('This file could not be read as an image.'));
+    };
+    img.src = objectUrl;
   });
 }
