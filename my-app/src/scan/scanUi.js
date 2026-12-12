@@ -54,3 +54,13 @@ export function captureGate({ live, feedback, busy = false }) {
   if (feedback.ready) return { enabled: true, reason: null };
   return { enabled: false, reason: feedback.message || 'Adjust your camera position.' };
 }
+
+/**
+ * A worker/analyzer result may only be used if it was computed in the CURRENT epoch (camera
+ * session, profile, purpose and visible aspect) and is recent. Anything else is discarded.
+ */
+export function isStaleResult({ resultEpoch, currentEpoch, receivedAt = null, now = Date.now(), maxAgeMs = 2000 }) {
+  if (resultEpoch !== currentEpoch) return true;
+  if (receivedAt != null && now - receivedAt > maxAgeMs) return true;
+  return false;
+}

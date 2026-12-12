@@ -34,7 +34,7 @@ import {
   isValidImage,
 } from './pixels.js';
 
-export const LOCALIZER_VERSION = 'loc-1.0.0';
+export const LOCALIZER_VERSION = 'loc-1.1.0';
 
 export const LOCALIZER_CONFIG = {
   maxDim: 128,
@@ -43,6 +43,14 @@ export const LOCALIZER_CONFIG = {
   edgeTolerance: 0.015, // bbox within 1.5% of a frame edge counts as touching it
   competingRatio: 0.35,
   minReliability: 0.25,
+  // A vegetation mask this large (or one that spans the frame) is a green BACKGROUND, not a
+  // single target plant: grass, hedges, trees, a green wall. Colour alone cannot separate the
+  // target from it, so no subject is reported (the scanner then says it cannot see one plant
+  // clearly, and never gives a distance instruction from it).
+  dominantMaskFraction: 0.7,
+  backgroundSpanArea: 0.4, // bbox area that, with an edge-to-edge rectangular fill, marks background
+  minRefinedFill: 0.3, // a surround-isolated candidate below this solidity (or touching an edge) is a fragment
+  rectangularFill: 0.88, // mask pixels / bbox area at or above this looks like a rectangle, not a plant
 };
 
 /** @returns {'strong'|'weak'|null} foliage colour class for one pixel */
@@ -57,7 +65,9 @@ export function foliageClass(r, g, b) {
 
 /**
  * @param {{data,width,height}} img
- * @param {object} [opts] { maxDim, returnMask }
+ * @param {object} [opts] { maxDim, returnMask, prior:{x,y} }
+ *   prior = centre (0..1) of the plant tracked in the previous frame. When given, the target
+ *   whose centre is nearest to it wins, so tracking does not jump to background vegetation.
  */
 export function locatePlant(img, opts = {}) {
   const cfg = { ...LOCALIZER_CONFIG, ...opts };
@@ -98,9 +108,16 @@ export function locatePlant(img, opts = {}) {
 
   let method = 'color-vegetation';
   let contrast = maskCount ? strongCount / maskCount : 0;
+  if (opts._mask) {
+    // second pass: only the vegetation that stands out from the surrounding greenery
+    mask = opts._mask;
+    maskCount = 0;
+    for (let p = 0; p < n; p++) if (mask[p]) maskCount++;
+    method = 'color-contrast';
+  }
 
   // 2. saliency fallback for non-green plants
-  if (maskCount / n < cfg.fallbackBelowFraction) {
+  if (!opts._mask && maskCount / n < cfg.fallbackBelowFraction) {
     const sal = saliencyMask(data, w, h);
     if (sal) {
       mask = sal.mask;
@@ -139,7 +156,9 @@ export function locatePlant(img, opts = {}) {
       const px = own[c.id];
       const cx = (c.cx + 0.5) / w - 0.5;
       const cy = (c.cy + 0.5) / h - 0.5;
-      const centrality = clamp(1 - Math.hypot(cx, cy) / 0.7, 0, 1);
+      const dx = opts.prior ? (c.cx + 0.5) / w - opts.prior.x : cx;
+      const dy = opts.prior ? (c.cy + 0.5) / h - opts.prior.y : cy;
+      const centrality = clamp(1 - Math.hypot(dx, dy) / 0.7, 0, 1);
       return { c, px, score: px * (0.4 + 0.6 * centrality) };
     })
     .filter((s) => s.px > 0)
@@ -154,6 +173,7 @@ export function locatePlant(img, opts = {}) {
   const areaFraction = best.px / n;
   const fill = best.px / (bw * bh);
   const competing = scored.slice(1).filter((s) => s.px >= best.px * cfg.competingRatio).length;
+  const competingRatio = scored[1] ? scored[1].px / best.px : 0;
 
   const tol = cfg.edgeTolerance;
   const touches = {
@@ -163,8 +183,31 @@ export function locatePlant(img, opts = {}) {
     bottom: bbox.y + bbox.h >= 1 - tol,
   };
 
-  // reliability: coverage + solidity + colour/contrast evidence (heuristic, 0..1)
+  const touchCount = (touches.left ? 1 : 0) + (touches.right ? 1 : 0) + (touches.top ? 1 : 0) + (touches.bottom ? 1 : 0);
+  const maskFraction = maskCount / n;
   const bboxArea = bbox.w * bbox.h;
+  const spans = (touches.left && touches.right) || (touches.top && touches.bottom);
+  // Background (lawn, hedge, tree line, green wall) vs a big plant: background vegetation covers most
+  // of the frame, runs edge to edge and fills its bounding box like a rectangle. A plant that is
+  // merely too large for the frame is clipped by it but keeps an organic outline and leaves
+  // non-vegetation (wall, soil, sky) in view.
+  const rectangular = spans && fill >= cfg.rectangularFill && bboxArea >= cfg.backgroundSpanArea;
+  const backgroundLike = method === 'color-vegetation'
+    && ((maskFraction >= cfg.dominantMaskFraction && spans) || rectangular || (touchCount >= 3 && maskFraction >= 0.45));
+
+  // A background-sized vegetation blob: try to isolate the target from the greenery around it.
+  if (backgroundLike && !opts._mask) {
+    const refined = surroundContrastMask(data, w, h, mask);
+    if (refined) {
+      const second = locatePlant(img, { ...opts, _mask: refined });
+      if (second.found) {
+        second.reliability = Math.min(second.reliability, 0.6);
+        return second;
+      }
+    }
+  }
+
+  // reliability: coverage + solidity + colour/contrast evidence (heuristic, 0..1)
   let coverageTerm;
   if (bboxArea < 0.004) coverageTerm = 0;
   else if (bboxArea < 0.06) coverageTerm = (bboxArea - 0.004) / (0.06 - 0.004);
@@ -175,10 +218,19 @@ export function locatePlant(img, opts = {}) {
   let reliability = 0.4 * coverageTerm + 0.3 * fillTerm + 0.3 * contrastTerm;
   if (method === 'saliency') reliability *= 0.7;
   if (competing > 0) reliability *= 0.85;
+  if (backgroundLike) reliability = Math.min(reliability, 0.2);
   reliability = clamp(reliability, 0, 1);
 
+  // A candidate carved out of surrounding greenery must be a compact blob that does not touch the
+  // frame edge. Scattered fragments (leaf veins, shadows, a corner of ground) mean the surround model was contaminated by the plant itself, so the
+  // true plant is unknown and no distance may be inferred from the fragment.
+  const fragment = method === 'color-contrast' && (fill < cfg.minRefinedFill || touchCount > 0);
   const result = {
-    found: reliability >= cfg.minReliability,
+    found: reliability >= cfg.minReliability && !backgroundLike && !fragment,
+    reason: backgroundLike || fragment ? 'background' : undefined,
+    maskFraction,
+    touchCount,
+    competingRatio,
     bbox,
     areaFraction,
     fill,
@@ -195,6 +247,76 @@ export function locatePlant(img, opts = {}) {
     result.mask = { data: m, width: w, height: h };
   }
   return result;
+}
+
+function boxBlur3(src, w, h) {
+  const out = new Uint8ClampedArray(src.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, c = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+          const i = (yy * w + xx) * 4;
+          r += src[i]; g += src[i + 1]; b += src[i + 2]; c++;
+        }
+      }
+      const o = (y * w + x) * 4;
+      out[o] = r / c; out[o + 1] = g / c; out[o + 2] = b / c; out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Inside a vegetation mask that fills the frame, keep only the pixels whose colour differs from
+ * the surrounding greenery. The surround model comes from the outer band of the frame
+ * (vegetation pixels only), so a plant that sits in the middle of grass or hedges is compared
+ * with that grass. Returns null when nothing differs (target and background are the same
+ * colour: colour alone cannot separate them, so the caller reports "undetermined").
+ */
+function surroundContrastMask(src, w, h, vegMask) {
+  const ring = Math.max(2, Math.round(Math.min(w, h) * 0.12));
+  const data = boxBlur3(src, w, h); // averages out per-pixel sensor noise before classifying colour
+  const STEP = 16;
+  const NB = Math.ceil(256 / STEP);
+  const bin = (i) => ((data[i] / STEP) | 0) * NB * NB + ((data[i + 1] / STEP) | 0) * NB + ((data[i + 2] / STEP) | 0);
+  // one histogram per side of the frame; a colour is "surround" only if it recurs on >= 2 sides,
+  // so a plant that enters from one edge is not mistaken for background
+  const sides = [0, 1, 2, 3].map(() => new Uint16Array(NB * NB * NB));
+  const sideCnt = [0, 0, 0, 0];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const side = y < ring ? 0 : y >= h - ring ? 1 : x < ring ? 2 : x >= w - ring ? 3 : -1;
+      if (side < 0) continue;
+      const p = y * w + x;
+      if (!vegMask[p]) continue;
+      sides[side][bin(p * 4)]++;
+      sideCnt[side]++;
+    }
+  }
+  if (sideCnt.reduce((a, c) => a + c, 0) < 20) return null;
+  const hits = (hist, total, idx) => total > 0 && hist[idx] >= Math.max(2, Math.round(total * 0.03));
+  const isSurround = (i) => {
+    const r = (data[i] / STEP) | 0, g = (data[i + 1] / STEP) | 0, b = (data[i + 2] / STEP) | 0;
+    let sidesSeen = 0;
+    for (let s = 0; s < 4; s++) {
+      let seen = false;
+      for (let dr = -1; dr <= 1 && !seen; dr++) for (let dg = -1; dg <= 1 && !seen; dg++) for (let db = -1; db <= 1 && !seen; db++) {
+        const rr = r + dr, gg = g + dg, bb = b + db;
+        if (rr < 0 || gg < 0 || bb < 0 || rr >= NB || gg >= NB || bb >= NB) continue;
+        if (hits(sides[s], sideCnt[s], rr * NB * NB + gg * NB + bb)) seen = true;
+      }
+      if (seen) sidesSeen++;
+    }
+    return sidesSeen >= 2;
+  };
+  const out = new Uint8Array(w * h);
+  let count = 0;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    if (vegMask[p] && !isSurround(i)) { out[p] = 1; count++; }
+  }
+  const frac = count / (w * h);
+  return frac >= 0.01 && frac <= 0.6 ? out : null;
 }
 
 /**

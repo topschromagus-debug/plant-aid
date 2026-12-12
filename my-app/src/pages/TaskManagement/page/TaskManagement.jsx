@@ -265,7 +265,7 @@ export default function PlantAidTaskManager() {
         </div>
 
         {/* Right sidebar */}
-        <aside>
+        <aside className="self-start min-w-0">
           <ActivePrescriptions tasks={tasks} userPlants={userPlants} />
         </aside>
       </main>

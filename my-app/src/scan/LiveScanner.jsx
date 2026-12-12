@@ -9,10 +9,13 @@ import {
 import { computePlacement, resolveFit, cropRect, overlayBoxStyle, visibleAspectChanged } from '../algorithms/viewport';
 import { createFrameAnalyzer } from './frameAnalyzer';
 import { openCamera, listVideoInputs, isMirroredTrack, classifyCameraError } from './camera';
-import { guideTone, analysisMatches, captureGate, TONE_CLASSES, TONE_PILL } from './scanUi';
+import { guideTone, analysisMatches, captureGate, isStaleResult, TONE_CLASSES, TONE_PILL } from './scanUi';
 import { PurposePicker, ShapePicker, ViewModePicker, AnglePicker, SectionTitle, ShapeIcon } from './ScanSettings';
 import CameraError from './CameraError';
 
+const STALE_MS = 2000;              // an analysis older than this is discarded
+const INFLIGHT_WATCHDOG_MS = 4000;  // a worker that has not answered for this long is considered stalled
+const SCAN_DEBUG = import.meta.env.DEV && typeof window !== 'undefined' && /[?&]scanDebug=1/.test(window.location.search);
 const ANALYSIS_DIM = 256;          // long edge of the frame sent for analysis
 const FRAME_INTERVAL_MS = 220;     // ≈4–5 analysed frames per second; never one API call per frame
 const MAX_BATCH = 9;
@@ -77,6 +80,11 @@ export default function LiveScanner({
   const workCanvasRef = useRef(null);
   const timerRef = useRef(null);
   const inFlightRef = useRef(false);
+  const inFlightSinceRef = useRef(0);
+  // Bumped whenever the camera session, profile, purpose or visible aspect changes. Every frame
+  // sent to the analyzer carries the epoch it was captured in; a reply from an older epoch is
+  // discarded, so an obsolete result can never become the instruction on screen.
+  const epochRef = useRef(0);
   const startIdRef = useRef(0);
   const lastAspectRef = useRef(null);
   const settingsRef = useRef({ profileId, purposeId });
@@ -88,6 +96,13 @@ export default function LiveScanner({
   const aliveRef = useRef(true);
 
   useEffect(() => { settingsRef.current = { profileId, purposeId }; }, [profileId, purposeId]);
+
+  // A measurement older than STALE_MS is no longer evidence: drop it (and any "Ready") instead of
+  // leaving an outdated instruction on screen if frames stop arriving.
+  useEffect(() => {
+    const id = setInterval(() => setAnalysis((a) => (a && isStaleResult({ resultEpoch: 0, currentEpoch: 0, receivedAt: a.t, maxAgeMs: STALE_MS }) ? null : a)), 500);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => { batchRef.current = batch; }, [batch]);
 
   const profile = SCAN_PROFILES[profileId];
@@ -117,12 +132,14 @@ export default function LiveScanner({
   }, []);
 
   // ── analysis loop ────────────────────────────────────────
-  const handleResult = useCallback((out) => {
+  const handleResult = useCallback((out, epoch) => {
+    if (isStaleResult({ resultEpoch: epoch, currentEpoch: epochRef.current })) return; // belongs to an earlier session/config
     inFlightRef.current = false;
-    if (aliveRef.current) setAnalysis(out);
+    if (aliveRef.current) setAnalysis({ ...out, t: Date.now() });
   }, []);
 
   const analyzerReset = useCallback(() => {
+    epochRef.current += 1;
     workerRef.current?.postMessage({ type: 'reset' });
     localAnalyzerRef.current?.reset();
     inFlightRef.current = false;
@@ -135,12 +152,14 @@ export default function LiveScanner({
     timerRef.current = setTimeout(() => tickRef.current?.(), FRAME_INTERVAL_MS);
     const video = videoRef.current;
     const pl = placementRef.current;
+    if (inFlightRef.current && Date.now() - inFlightSinceRef.current > INFLIGHT_WATCHDOG_MS) inFlightRef.current = false; // worker stalled
     if (!video || video.readyState < 2 || !video.videoWidth || !pl || inFlightRef.current || document.hidden) return;
 
     // Analyse exactly what the user sees: the visible region of the frame.
     const c = cropRect(pl.visible, { w: video.videoWidth, h: video.videoHeight });
     const aspect = c.w / c.h;
     if (lastAspectRef.current != null && visibleAspectChanged(lastAspectRef.current, aspect)) {
+      epochRef.current += 1;
       workerRef.current?.postMessage({ type: 'reset' });
       localAnalyzerRef.current?.reset();
     }
@@ -157,14 +176,16 @@ export default function LiveScanner({
     ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, w, h);
     const { data } = ctx.getImageData(0, 0, w, h);
     const { profileId: pf, purposeId: pu } = settingsRef.current;
-    const msg = { type: 'frame', id: 1, width: w, height: h, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu };
+    const epoch = epochRef.current;
+    const msg = { type: 'frame', id: epoch, width: w, height: h, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu };
 
     inFlightRef.current = true;
+    inFlightSinceRef.current = Date.now();
     if (workerRef.current) {
       workerRef.current.postMessage({ ...msg, buffer: data.buffer }, [data.buffer]);
     } else {
       try {
-        handleResult(localAnalyzerRef.current.analyze({ image: { data, width: w, height: h }, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu }));
+        handleResult(localAnalyzerRef.current.analyze({ image: { data, width: w, height: h }, frameW: c.w, frameH: c.h, profileId: pf, purposeId: pu }), epoch);
       } catch {
         inFlightRef.current = false;
       }
@@ -225,8 +246,8 @@ export default function LiveScanner({
     try {
       const worker = new Worker(new URL('./scanWorker.js', import.meta.url), { type: 'module' });
       worker.onmessage = (e) => {
-        if (e.data.type === 'result') handleResult(e.data.out);
-        else inFlightRef.current = false;
+        if (e.data.type === 'result') handleResult(e.data.out, e.data.id);
+        else if (e.data.id === epochRef.current) inFlightRef.current = false;
       };
       worker.onerror = () => {
         // Worker failed to load (e.g. blocked): continue on the main thread.
@@ -427,7 +448,32 @@ export default function LiveScanner({
                 style={overlayBoxStyle(analysis.subject.bbox, mirrored)}
               />
             )}
+            {SCAN_DEBUG && matches && analysis.diag?.rawBbox && (
+              <div className="absolute border border-dashed border-fuchsia-400" style={overlayBoxStyle(analysis.diag.rawBbox, mirrored)} />
+            )}
           </div>
+        )}
+
+        {SCAN_DEBUG && live && (
+          <pre
+            data-testid="scan-debug"
+            className="pointer-events-none absolute bottom-24 left-2 z-30 max-w-[92%] overflow-hidden rounded bg-black/80 p-2 text-[10px] leading-tight text-lime-200"
+          >
+            {JSON.stringify({
+              profile: profileId,
+              purpose: purposeId,
+              view: viewMode,
+              fit,
+              mirrored,
+              videoSize,
+              stage: { w: Math.round(stage.w), h: Math.round(stage.h) },
+              visibleCrop: crop && { x: Math.round(crop.x), y: Math.round(crop.y), w: Math.round(crop.w), h: Math.round(crop.h) },
+              guide: guide && { x: +guide.x.toFixed(3), y: +guide.y.toFixed(3), w: +guide.w.toFixed(3), h: +guide.h.toFixed(3) },
+              matches,
+              analysedAt: analysis ? new Date(analysis.t).toISOString().slice(11, 23) : null,
+              diag: analysis?.diag,
+            }, (k, v) => (typeof v === 'number' ? +v.toFixed(3) : v), 1)}
+          </pre>
         )}
 
         {/* top bar */}

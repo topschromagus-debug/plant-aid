@@ -102,3 +102,19 @@ export function bboxIou(a, b) {
 export const GREEN = [50, 130, 45];
 export const YELLOW = [215, 190, 40];
 export const BROWN = [130, 85, 40];
+
+/**
+ * A garden: sky, a tree line and grass (all vegetation-coloured, like real
+ * outdoor scenes). The target plant is drawn on top with drawPlant().
+ */
+export function gardenBg(w, h, seed = 11) {
+  const r = rng(seed);
+  return makeImage(w, h, (x, y) => {
+    const fy = y / h;
+    const n = (r() - 0.5) * 28;
+    const blotch = Math.sin(x * 0.09 + y * 0.05) * 10 + Math.sin(x * 0.021) * 8;
+    if (fy < 0.22) return [150, 185, 225];
+    if (fy < 0.45) return [40 + n * 0.6, 95 + n + blotch * 0.5, 45 + n * 0.5];
+    return [70 + n * 0.8 + blotch, 140 + n + blotch, 55 + n * 0.5];
+  });
+}

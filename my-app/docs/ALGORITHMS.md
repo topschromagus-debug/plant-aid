@@ -161,3 +161,22 @@ Real-world accuracy (different plants, lighting, phones, backgrounds, motion blu
 - **Gemini**: care guides, leaf/stem condition description, located issues, growth-stage observation, tips. Used through `/api/gemini`. Output is validated by section 4 before use and is labelled as an AI suggestion in the UI.
 - **OpenWeatherMap**: weather data, through `/api/weather`.
 - **Firebase Cloud Messaging**: push delivery. FCM accepting a message is not proof that a phone displayed it.
+
+## Distance / framing guidance correction (loc-1.1.0)
+
+**Root cause of "Move farther away" at 7 m.** The localiser returned the union of every connected vegetation-coloured pixel as "the plant". In a garden the grass and trees are one blob, so its box was frame-sized at any distance: framing occupancy was about 116% and the rule `F > maxF` fired. The occupancy formula and the comparison operators were correct. The detection feeding them was not. A reproduction (`scripts/repro-distance.mjs garden`) gave the same box and "Move farther away" for plants 85% down to 4% of the frame.
+
+**What changed**
+- A vegetation mask that covers most of the frame edge to edge, or that fills its bounding box like a rectangle, is rejected as background (`reason: 'background'`). No distance instruction is then produced.
+- A target is then isolated from the surrounding greenery with a colour model of the frame border (colours must recur on at least 2 sides), on a 3x3-smoothed image. The candidate must be compact and must not touch the frame edge, otherwise it is treated as a fragment.
+- When detection fails the scanner says "No clear plant detected. Point your camera at a single plant." and never shows a distance, "Ready", or a green guide.
+- Tracking: the previous target centre biases candidate choice, boxes are smoothed (0.6 new / 0.4 old) unless they jump (IoU < 0.25), and after 2 missed frames the track and "Ready" are dropped immediately.
+- Staleness: every frame carries an epoch (bumped on camera restart, profile/purpose change and visible-aspect change). Results from an older epoch are discarded, results older than 2 s expire, and a worker that does not answer for 4 s is treated as stalled.
+- Validation order is now target, size, containment, alignment, lighting, sharpness, steadiness. Framing instructions are no longer hidden behind a lighting instruction.
+- `evaluateFraming` rejects invalid boxes and exposes `widthOccupancy`, `heightOccupancy`, centres, applied thresholds and the decision `rule`.
+- Uploads use still-image wording ("Upload a closer photo") and never live camera commands. A plant that colour cannot separate from its surroundings is a warning on uploads (Plant.id decides) and a hard stop on the live capture gate.
+- Developer diagnostics (`?scanDebug=1`, dev builds only) show frame, analysis and visible-crop sizes, raw and smoothed boxes, occupancy, thresholds, the rule, tracking state and timestamp.
+
+**Measured (synthetic scenes only; see `scripts/eval-guidance.mjs`)**: 108 labelled scenes, 0 wrong-direction or wrong-state instructions, 47% answered correctly, the rest reported as undetermined, 100% correct when the scanner commits to an answer. A plant the same colour as its background is always undetermined. These numbers say nothing about real photos, real cameras or real plants.
+
+**Known limits.** Plants smaller than about 5% of the frame are below the detector's minimum area (undetermined, not "closer"). A plant that fills a green frame, or touches the edge while surrounded by greenery, is undetermined. A green object that is not a plant, or a different green plant in the background, can still be selected. Thresholds were tuned on synthetic scenes. No physical-device or seven-metre test has been run.

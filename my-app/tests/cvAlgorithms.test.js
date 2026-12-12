@@ -139,8 +139,10 @@ test('feedback stabiliser: no flicker, ready needs consecutive frames', () => {
   assert.equal(out.key, 'unsteady');
 });
 
-test('feedback priority: lighting beats framing, blur only after framing is ok', () => {
-  assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, lighting: 'dark' }), 'dark');
+test('feedback priority: target and framing first, then lighting, blur, steadiness', () => {
+  assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, lighting: 'dark' }), 'too_small');
+  assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, lighting: 'dark' }), 'dark');
+  assert.equal(pickFeedbackKey({ framing: { state: 'no_subject' }, lighting: 'dark' }), 'dark');
   assert.equal(pickFeedbackKey({ framing: { state: 'too_small' }, blurry: true }), 'too_small');
   assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: true }), 'blurry');
   assert.equal(pickFeedbackKey({ framing: { state: 'ok' }, blurry: false, unsteady: true }), 'unsteady');
@@ -213,7 +215,7 @@ test('quality: no plant in frame fails subject visibility', () => {
   const q = assess(texturedBg(640, 480));
   assert.equal(q.parameters.subjectVisibility.status, 'failed');
   assert.equal(q.analysisAllowed, false);
-  assert.ok(q.instructions.some((s) => /no plant/i.test(s)));
+  assert.ok(q.instructions.some((s) => /no clear plant/i.test(s)));
 });
 
 test('quality: stability only applies to live mode and uses frame differences', () => {

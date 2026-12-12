@@ -162,7 +162,7 @@ export default function DashboardToday() {
         )}
 
         {/* Bento Grid */}
-        <div className="grid grid-cols-12 gap-6">
+        <div className="grid grid-cols-12 items-start gap-6 [&>*]:min-w-0">
           <WeatherInsight onWeatherLoaded={handleWeatherLoaded} />
 
           {dashData.userPlants.length > 0 && (

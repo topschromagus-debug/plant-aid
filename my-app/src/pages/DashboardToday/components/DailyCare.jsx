@@ -1,12 +1,21 @@
 
+import { useState } from 'react';
 import {ReminderIcon,formatTime,} from '../utils/reminderUtils.jsx'
+import SeeMoreToggle from './SeeMoreToggle';
 import { isReminderDone } from '../../../service/careLogic';
 
 import { IoLeaf } from 'react-icons/io5';
 
 
+const PREVIEW_COUNT = 4; // tasks shown before "See more"
+
 export default function DailyCare({ todayReminders = [], onComplete }) {
+  const [expanded, setExpanded] = useState(false);
   const doneCount = todayReminders.filter(isReminderDone).length;
+  // Presentation only: tasks still to do come first, finished ones after (stable within each group).
+  const ordered = [...todayReminders.filter((t) => !isReminderDone(t)), ...todayReminders.filter(isReminderDone)];
+  const visible = expanded ? ordered : ordered.slice(0, PREVIEW_COUNT);
+  const hiddenCount = ordered.length - PREVIEW_COUNT;
 
   return (
     <section className="col-span-12 md:col-span-4 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-700 p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-100 dark:hover:shadow-zinc-900/30">
@@ -27,8 +36,8 @@ export default function DailyCare({ todayReminders = [], onComplete }) {
           <p className="text-[11px] text-zinc-400">PlantAid adds tasks for you from each plant's care guide.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {todayReminders.map((task) => {
+        <div id="daily-care-list" className="space-y-3">
+          {visible.map((task) => {
             const isChecked = isReminderDone(task);
             return (
               <label
@@ -72,6 +81,7 @@ export default function DailyCare({ todayReminders = [], onComplete }) {
           })}
         </div>
       )}
+      <SeeMoreToggle expanded={expanded} hiddenCount={hiddenCount} onToggle={() => setExpanded((v) => !v)} controlsId="daily-care-list" noun="more tasks" />
     </section>
   );
 }

@@ -35,13 +35,14 @@ export const FRAMING_CONFIG = {
 };
 
 export const FEEDBACK_MESSAGES = {
-  no_subject: 'No plant detected.',
+  no_subject: 'No clear plant detected. Point your camera at a single plant.',
   unreliable: 'Adjust your camera position.',
   too_small: 'Move closer to the plant.',
   too_large: 'Move farther away.',
   cropped: 'Keep the entire plant visible.',
   off_center: 'Center your plant.',
   adjust: 'Keep the plant inside the guide.',
+  detail: 'Move closer so the leaves are clearly visible.',
   dark: 'Improve lighting.',
   bright: 'Too much light. Reduce glare.',
   blurry: 'Image is blurry.',
@@ -56,6 +57,14 @@ function boxIntersectionArea(a, b) {
   const x2 = Math.min(a.x + a.w, b.x + b.w);
   const y2 = Math.min(a.y + a.h, b.y + b.h);
   return Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+}
+
+/** A normalised box must be finite, positive and inside the frame (small rounding allowed). */
+export function validBox(b) {
+  if (!b) return false;
+  const v = [b.x, b.y, b.w, b.h];
+  if (!v.every(Number.isFinite)) return false;
+  return b.w > 0 && b.h > 0 && b.x >= -0.01 && b.y >= -0.01 && b.x + b.w <= 1.01 && b.y + b.h <= 1.01;
 }
 
 /**
@@ -86,16 +95,21 @@ export function evaluateFraming({ subject, frameW, frameH, profileId = 'auto', p
     cropped: false,
   };
 
-  if (!subject || !subject.found || !subject.bbox) return { ...base, state: 'no_subject' };
+  // No distance guidance is ever derived from a missing, invalid or unreliable detection.
+  if (!(frameW > 0) || !(frameH > 0)) return { ...base, state: 'no_subject', rule: 'invalid-frame' };
+  if (!subject || !subject.found || !subject.bbox) return { ...base, state: 'no_subject', rule: subject?.reason === 'background' ? 'background-not-a-plant' : 'no-subject' };
+  if (!validBox(subject.bbox)) return { ...base, state: 'no_subject', rule: 'invalid-bbox' };
   if ((subject.reliability ?? 0) < FRAMING_CONFIG.minReliability) {
-    return { ...base, state: 'unreliable', reliability: subject.reliability };
+    return { ...base, state: 'unreliable', reliability: subject.reliability, rule: 'low-reliability' };
   }
 
   const Wp = subject.bbox.w * frameW;
   const Hp = subject.bbox.h * frameH;
   const Wg = guide.w * frameW;
   const Hg = guide.h * frameH;
-  const F = Math.max(Wp / Wg, Hp / Hg) * 100;
+  const widthOccupancy = (Wp / Wg) * 100;
+  const heightOccupancy = (Hp / Hg) * 100;
+  const F = Math.max(widthOccupancy, heightOccupancy);
 
   const dx = (subject.bbox.x + subject.bbox.w / 2 - (guide.x + guide.w / 2)) * frameW;
   const dy = (subject.bbox.y + subject.bbox.h / 2 - (guide.y + guide.h / 2)) * frameH;
@@ -115,17 +129,25 @@ export function evaluateFraming({ subject, frameW, frameH, profileId = 'auto', p
   const maxF = th.maxF + slack;
 
   let state;
-  if (F < minF) state = 'too_small';
-  else if (F > maxF) state = 'too_large';
-  else if (cropped) state = 'cropped';
-  else if (!aligned) state = 'off_center';
-  else if (th.requireWholePlant && containment < FRAMING_CONFIG.minContainment) state = 'adjust';
-  else state = 'ok';
+  let rule;
+  if (F < minF) { state = 'too_small'; rule = 'F<minF'; }
+  else if (F > maxF) { state = 'too_large'; rule = 'F>maxF'; }
+  else if (cropped) { state = 'cropped'; rule = 'touches-frame-edge'; }
+  else if (!aligned) { state = 'off_center'; rule = 'offset>tolerance'; }
+  else if (th.requireWholePlant && containment < FRAMING_CONFIG.minContainment) { state = 'adjust'; rule = 'containment<min'; }
+  else { state = 'ok'; rule = 'within-range'; }
 
   return {
     ...base,
     state,
+    rule,
     F,
+    widthOccupancy,
+    heightOccupancy,
+    subjectCenter: { x: subject.bbox.x + subject.bbox.w / 2, y: subject.bbox.y + subject.bbox.h / 2 },
+    guideCenter: { x: guide.x + guide.w / 2, y: guide.y + guide.h / 2 },
+    appliedMin: minF,
+    appliedMax: maxF,
     alignmentOffset: offset,
     aligned,
     containment,
@@ -148,8 +170,9 @@ export function evaluateFraming({ subject, frameW, frameH, profileId = 'auto', p
 export function pickFeedbackKey({ framing, lighting = null, blurry = null, unsteady = null }) {
   if (!framing) return 'starting';
   if (framing.state === 'no_subject') return lighting === 'dark' ? 'dark' : 'no_subject';
-  if (lighting) return lighting; // 'dark' | 'bright'
+  // Validation order: target -> size/containment/alignment -> lighting -> sharpness -> steadiness.
   if (framing.state !== 'ok') return framing.state;
+  if (lighting) return lighting; // 'dark' | 'bright'
   if (blurry) return 'blurry';
   if (unsteady) return 'unsteady';
   return 'ready';
@@ -171,6 +194,13 @@ export class FeedbackStabilizer {
     this.shown = 'starting';
     this.candidate = null;
     this.run = 0;
+  }
+
+  /** Show `key` immediately (used when the tracked plant is lost: readiness must drop at once). */
+  force(key) {
+    this.shown = key;
+    this.candidate = key;
+    this.run = 1;
   }
 
   /** @returns {{ key:string, message:string, ready:boolean, readyFrames:number }} */

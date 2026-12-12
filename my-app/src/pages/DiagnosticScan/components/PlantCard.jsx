@@ -181,7 +181,7 @@ export function PlantAnalysisCard({ analysis, loading, error, plantName = '', sc
       </AnalysisSection>
 
       {/* Care guide grid — 2 columns on md+ */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
 
         {/* Watering */}
         <AnalysisSection icon={MdWaterDrop} title="Watering Guide" iconBg="bg-sky-50" iconColor="text-sky-600">
@@ -237,7 +237,7 @@ export function PlantAnalysisCard({ analysis, loading, error, plantName = '', sc
       </div>
 
       {/* Second row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
 
         {/* Pests */}
         <AnalysisSection icon={MdBugReport} title="Pest Control" iconBg="bg-orange-50" iconColor="text-orange-600" defaultOpen={false}>
@@ -282,7 +282,7 @@ export function PlantAnalysisCard({ analysis, loading, error, plantName = '', sc
       </div>
 
       {/* Third row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-4">
 
         {/* Companion plants */}
         {analysis.companionPlants?.length > 0 && (

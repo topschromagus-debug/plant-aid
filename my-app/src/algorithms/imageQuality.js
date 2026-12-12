@@ -225,6 +225,10 @@ export function assessImageQuality({
   // subject visibility
   if (!subject) {
     result.parameters.subjectVisibility = P(STATUS.UNABLE, { reason: 'Plant detection was not run.' });
+  } else if (!subject.found && mode === 'upload' && subject.reason === 'background') {
+    // Colour cannot separate the plant from the greenery around it. That is uncertainty, not proof
+    // the photo is unsuitable, so an upload is warned (Plant.id's is_plant check decides), not blocked.
+    result.parameters.subjectVisibility = P(STATUS.WARNING, { value: 0, reliability: subject.reliability ?? 0, reason: 'background' });
   } else if (!subject.found) {
     result.parameters.subjectVisibility = P(STATUS.FAILED, { value: 0, reliability: subject.reliability ?? 0 });
   } else if ((subject.reliability ?? 0) < 0.35) {
@@ -316,13 +320,24 @@ const MESSAGES = {
   'brightness:bright': { reason: 'The image is too bright.', instruction: 'Too much light. Move out of direct sun or reduce glare.' },
   overexposure: { reason: 'Bright areas are washed out.', instruction: 'Reduce glare or direct sunlight on the leaves.' },
   underexposure: { reason: 'Dark areas lost all detail.', instruction: 'Improve lighting so the leaves are not in deep shadow.' },
-  resolution: { reason: 'The image is too small or has too little detail.', instruction: 'Use a higher-quality photo, or move closer to the plant.' },
-  subjectVisibility: { reason: 'No plant was detected.', instruction: 'No plant detected. Point the camera at the plant.' },
+  resolution: { reason: 'The image is too small or the plant has too little detail.', instruction: 'Move closer so the leaves are clearly visible.' },
+  subjectVisibility: { reason: 'No plant was detected.', instruction: 'No clear plant detected. Point your camera at a single plant.' },
   'framing:too_small': { reason: 'The plant appears too small.', instruction: 'Move closer to the plant.' },
   'framing:too_large': { reason: 'The plant is too big for the guide.', instruction: 'Move farther away.' },
   'framing:cropped': { reason: 'Part of the plant is cut off.', instruction: 'Keep the entire plant visible.' },
   alignment: { reason: 'The plant is off-centre.', instruction: 'Center your plant.' },
   stability: { reason: 'The camera is moving.', instruction: 'Hold your camera steady.' },
+};
+
+// A still image is not a live camera: nothing here tells the user to move or hold steady.
+const UPLOAD_MESSAGES = {
+  blur: { reason: 'The leaf details are too blurry to assess.', instruction: 'The leaf details are too blurry to assess. Upload a sharper photo.' },
+  subjectVisibility: { reason: 'No clear plant was detected.', instruction: 'No clear plant was detected. Upload a photo of a single plant.' },
+  resolution: { reason: 'The plant has too few pixels to show leaf detail.', instruction: 'The plant or image is too small to assess leaf detail. Upload a closer or higher-resolution photo.' },
+  'framing:too_small': { reason: 'The plant is too small in this image.', instruction: 'The plant appears too small in this image. Upload a closer photo.' },
+  'framing:too_large': { reason: 'The plant fills more than the frame.', instruction: 'The plant is too large for the frame. Upload a photo taken from farther away.' },
+  'framing:cropped': { reason: 'Part of the plant is cut off.', instruction: 'Important parts of the plant are cut off. Upload a wider photo.' },
+  alignment: { reason: 'The plant is off-centre.', instruction: 'Upload a photo with the plant nearer the centre.' },
 };
 
 function collectMessages(result) {
@@ -331,7 +346,7 @@ function collectMessages(result) {
     let mk = key;
     if (key === 'brightness') mk = `brightness:${p.direction || 'dark'}`;
     if (key === 'framing') mk = `framing:${p.state}`;
-    const m = MESSAGES[mk];
+    const m = (result.mode === 'upload' && UPLOAD_MESSAGES[mk]) || MESSAGES[mk];
     if (!m) continue;
     const entry = { parameter: key, reason: m.reason, instruction: m.instruction };
     (p.status === STATUS.FAILED ? result.failures : result.warnings).push(entry);

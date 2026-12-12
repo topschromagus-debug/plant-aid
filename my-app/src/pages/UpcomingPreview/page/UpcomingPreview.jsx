@@ -192,7 +192,7 @@ export default function PlantAidUpcomingPreview() {
         </div>
 
         {/* ── Right column — live timeline panel ─────────── */}
-        <aside className="lg:col-span-4 h-full lg:min-h-[520px]">
+        <aside className="lg:col-span-4 self-start min-w-0">
           <UpcomingPanel
             items={[...overdue, ...upcoming]}
             overdueCount={overdue.length}

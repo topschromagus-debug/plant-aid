@@ -1,6 +1,13 @@
+import { useState } from 'react';
 import {ReminderIcon,formatTime,} from '../utils/reminderUtils.jsx'
+import SeeMoreToggle from './SeeMoreToggle';
+
+const PREVIEW_COUNT = 3; // reminders shown before "See more"
 
 export default function CalendarCard({ todayReminders = [] }) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? todayReminders : todayReminders.slice(0, PREVIEW_COUNT);
+  const hiddenCount = todayReminders.length - PREVIEW_COUNT;
   const today    = new Date();
   const todayNum = today.getDate();
   const dayLabels   = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -47,11 +54,11 @@ export default function CalendarCard({ todayReminders = [] }) {
         ))}
       </div>
 
-      <div className="mt-4 pt-4 border-t border-zinc-100 space-y-2">
+      <div id="this-week-list" className="mt-4 pt-4 border-t border-zinc-100 space-y-2">
         {todayReminders.length === 0 ? (
           <p className="text-sm text-zinc-400">No reminders scheduled for today.</p>
         ) : (
-          todayReminders.slice(0, 3).map((r) => (
+          visible.map((r) => (
             <div key={r.id} className="flex items-center gap-2">
               <ReminderIcon type={r.type} className="text-base" />
               <span className="text-sm text-zinc-600 truncate">
@@ -61,6 +68,7 @@ export default function CalendarCard({ todayReminders = [] }) {
           ))
         )}
       </div>
+      <SeeMoreToggle expanded={expanded} hiddenCount={hiddenCount} onToggle={() => setExpanded((v) => !v)} controlsId="this-week-list" noun="more" />
     </section>
   );
 }
