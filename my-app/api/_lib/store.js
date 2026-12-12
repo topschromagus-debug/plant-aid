@@ -29,8 +29,12 @@ export function createAdminStore(db = getAdminDb()) {
           lat: u.geo?.lat ?? null,
           lon: u.geo?.lon ?? null,
           geoKey: u.geoKey,
+          weatherCheckedAt: u.weatherCheckedAt ?? null,
         };
       });
+    },
+    async markWeatherChecked(uid, now) {
+      await db.collection('users').doc(uid).set({ weatherCheckedAt: Timestamp.fromDate(now) }, { merge: true });
     },
     async getPlants(uid) {
       const snap = await db.collection('userPlants').where('userId', '==', uid).get();
@@ -247,7 +251,7 @@ export function createPushSender({ env = process.env, lib = webpush } = {}) {
   return {
     publicKey,
     /** @returns {Promise<Array<{token:string, ok:boolean, code?:string}>>} */
-    async send(tokens, { title, body, url, tag, kind, notificationId, silent, testId }, devices = []) {
+    async send(tokens, { title, body, url, tag, kind, notificationId, silent, testId, priority }, devices = []) {
       if (!tokens.length) return [];
       // data-only JSON: our service worker shows the notification, so it looks the same whether the page is open, in the background or closed.
       const payload = JSON.stringify({ title, body, url: url || '/dashboard', tag: tag || notificationId || kind || 'plantaid', kind: kind || '', notificationId: notificationId || '', silent: silent ? '1' : '', testId: testId || '', ts: Date.now() });
@@ -255,7 +259,7 @@ export function createPushSender({ env = process.env, lib = webpush } = {}) {
         const dev = devices.find((d) => d.token === token);
         if (!dev?.keys?.p256dh || !dev?.keys?.auth) return { token, ok: false, code: 'push/legacy' }; // old FCM-era record: cannot be used
         try {
-          await lib.sendNotification({ endpoint: token, keys: dev.keys }, payload, { vapidDetails, TTL: 86400, urgency: 'high', timeout: 10000 });
+          await lib.sendNotification({ endpoint: token, keys: dev.keys }, payload, { vapidDetails, TTL: 86400, urgency: priority === 'info' || priority === 'advisory' ? 'normal' : 'high', timeout: 10000 });
           return { token, ok: true };
         } catch (err) {
           return { token, ok: false, code: err?.statusCode ? `push/${err.statusCode}` : 'push/network' };

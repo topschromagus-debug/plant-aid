@@ -203,3 +203,26 @@ test('weather test: a labelled sample goes to the caller device, changes no sche
   assert.equal((await call({ action: 'test_weather', token: TOKEN, scenario: 'tornado' }, { store, push: fake })).status, 400);
   assert.equal((await call({ action: 'test_weather', token: TOKEN, scenario: 'heat' }, { store, push: fake })).status, 429); // shared cooldown
 });
+
+test('every weather test scenario sends a labelled sample and nothing else', async () => {
+  const { WEATHER_SCENARIOS, WEATHER_TEST_BODIES } = await import('../api/_lib/pushTests.js');
+  assert.equal(WEATHER_SCENARIOS.length, 14);
+  for (const sc of WEATHER_SCENARIOS) {
+    resetRateForTests();
+    const store = mk();
+    const fake = createFakePush();
+    const r = await call({ action: 'test_weather', token: TOKEN, scenario: sc }, { store, push: fake });
+    assert.equal(r.status, 200, sc);
+    assert.equal(fake.sent[0].message.title, 'PlantAid Weather Test');
+    assert.ok(fake.sent[0].message.body.startsWith('Test alert — ') && fake.sent[0].message.body.includes(WEATHER_TEST_BODIES[sc]), sc);
+    assert.equal(store.state.adjustments.size + store.state.tasks.size, 0);
+  }
+});
+
+test('status reports the real scheduler cadence (default 30 min, configurable) so the UI never over-promises', async () => {
+  const s = await call({ action: 'status', token: TOKEN }, { store: mk(), push: createFakePush() });
+  assert.equal(s.json().schedulerMinutes, 30);
+  resetRateForTests();
+  const f = await call({ action: 'status', token: TOKEN }, { store: mk(), push: createFakePush(), env: { PLANTAID_SCHEDULER_MINUTES: '5' } });
+  assert.equal(f.json().schedulerMinutes, 5);
+});

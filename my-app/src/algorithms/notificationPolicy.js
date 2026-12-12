@@ -28,6 +28,9 @@ export const KIND_PREF = {
   rain_detected: 'weatherAdjustments',
   schedule_changed: 'weatherAdjustments',
   weather_alert: 'weatherAlerts',
+  weather_heat: 'heatAlerts', // heat, hot-and-dry, strong sun
+  weather_humidity: 'humidityAlerts',
+  weather_summary: 'dailyWeatherSummary', // opt-in: only sent when explicitly switched ON
   plant_health: 'diseaseAlerts',
   progress_scan: 'progressReminders',
   test: null, // always allowed once push is enabled
@@ -43,13 +46,17 @@ export const DEFAULT_PUSH_SETTINGS = {
   overdueReminders: true,
 };
 
-/** Unset keys default to ON, except that an explicit `false` always wins. */
+/** Preferences that are OFF until the user switches them on. */
+export const OPT_IN_PREFS = new Set(['dailyWeatherSummary']);
+
+/** Unset keys default to ON (except opt-in ones), and an explicit `false` always wins. */
 export function prefAllows(settings, kind) {
   const s = settings || {};
   if (s.pushNotifications === false) return false;
   const key = KIND_PREF[kind];
   if (key === undefined) return false; // unknown kinds are never sent
   if (key === null) return true;
+  if (OPT_IN_PREFS.has(key)) return s[key] === true;
   return s[key] !== false;
 }
 

@@ -113,6 +113,8 @@ export default async function handler(req, res, deps = {}) {
           } : null,
           delays: allowedDelays(deps.env || process.env),
           cooldownMs: COOLDOWN_MS,
+          // how often the server scheduler (GitHub Actions / cron) really calls the tick; a user's choice can never be faster
+          schedulerMinutes: Number((deps.env || process.env).PLANTAID_SCHEDULER_MINUTES) > 0 ? Number((deps.env || process.env).PLANTAID_SCHEDULER_MINUTES) : 30,
           lastTest: publicTest(latest),
         });
       }

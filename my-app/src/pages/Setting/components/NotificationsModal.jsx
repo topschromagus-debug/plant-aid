@@ -6,14 +6,42 @@ import {Modal} from './index'
 import NotificationSoundSetting from './NotificationSoundSetting';
 import { notificationSound } from '../../../service/notificationSound';
 import PushPanel from './PushPanel';
+import { getServerPushStatus } from '../../../service/pushClient';
+import { CHECK_INTERVAL_OPTIONS, DEFAULT_CHECK_MINUTES } from '../../../algorithms/weatherScheduling';
 
 export default function NotificationsModal({ isOpen, onClose, settings, uid, onSettingsSaved }) {
   const [toggles,  setToggles]  = useState({ ...DEFAULT_SETTINGS });
   const [saving,   setSaving]   = useState(null);
   const [error,    setError]    = useState(null);
+  const [schedulerMin, setSchedulerMin] = useState(null); // how often the server scheduler really runs (null = unknown)
   useEffect(() => {
     if (settings) setToggles({ ...DEFAULT_SETTINGS, ...settings });
   }, [settings, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let alive = true;
+    getServerPushStatus().then((s) => { if (alive && s?.schedulerMinutes) setSchedulerMin(s.schedulerMinutes); });
+    return () => { alive = false; };
+  }, [isOpen]);
+
+  const handleInterval = async (value) => {
+    const minutes = Number(value);
+    const previous = toggles.weatherCheckMinutes;
+    setToggles((prev) => ({ ...prev, weatherCheckMinutes: minutes }));
+    setSaving('weatherCheckMinutes');
+    setError(null);
+    try {
+      await updateUserSettings(uid, { weatherCheckMinutes: minutes });
+      onSettingsSaved({ ...toggles, weatherCheckMinutes: minutes });
+    } catch (err) {
+      console.error('Settings save error:', err);
+      setToggles((prev) => ({ ...prev, weatherCheckMinutes: previous }));
+      setError('Could not save setting. Please try again.');
+    } finally {
+      setSaving(null);
+    }
+  };
 
   const handleToggle = async (key) => {
     const newVal = !toggles[key];
@@ -43,7 +71,10 @@ export default function NotificationsModal({ isOpen, onClose, settings, uid, onS
     { key: 'wateringReminders', label: 'Plant care reminders', desc: 'When a watering or care task is due' },
     { key: 'overdueReminders',  label: 'Overdue tasks',      desc: 'A task is a day or more late'    },
     { key: 'weatherAdjustments', label: 'Weather schedule changes', desc: 'Rain moved or postponed a task' },
-    { key: 'weatherAlerts',     label: 'Severe weather alerts', desc: 'Heavy rain, strong wind, extreme heat' },
+    { key: 'weatherAlerts',     label: 'Severe weather alerts', desc: 'Storms, heavy rain, strong wind, cold' },
+    { key: 'heatAlerts',        label: 'Heat & dry weather',   desc: 'Hot, dry or very sunny days' },
+    { key: 'humidityAlerts',    label: 'Humidity alerts',      desc: 'Very dry or very humid air' },
+    { key: 'dailyWeatherSummary', label: 'Daily weather-care summary', desc: 'One morning note, only when there is something to do' },
     { key: 'weeklyDigest',      label: 'Weekly Digest',      desc: 'Summary of your garden activity' },
     { key: 'diseaseAlerts',     label: 'Plant health alerts', desc: 'A scan found a possible problem' },
     { key: 'progressReminders', label: 'Progress scan reminders', desc: 'Time for a follow-up photo'  },
@@ -66,6 +97,24 @@ export default function NotificationsModal({ isOpen, onClose, settings, uid, onS
           disabled={saving !== null}
           onToggle={() => handleToggle('notificationSoundEnabled')}
         />
+        <div className="py-3">
+          <label htmlFor="weather-check-minutes" className="text-sm font-semibold text-black">Weather check frequency</label>
+          <p className="text-[10px] text-[#47464a]/60">How often PlantAid checks the weather and your care tasks in the background, even when the app is closed.</p>
+          <select
+            id="weather-check-minutes"
+            value={toggles.weatherCheckMinutes || DEFAULT_CHECK_MINUTES}
+            onChange={(e) => handleInterval(e.target.value)}
+            disabled={saving !== null}
+            className="mt-1.5 w-full max-w-xs rounded-xl border border-[#c8c5ca] bg-white px-3 py-2 text-sm text-black disabled:opacity-60"
+          >
+            {CHECK_INTERVAL_OPTIONS.map((m) => <option key={m} value={m}>{m < 60 ? `Every ${m} minutes` : 'Every hour'}</option>)}
+          </select>
+          {schedulerMin != null && (toggles.weatherCheckMinutes || DEFAULT_CHECK_MINUTES) < schedulerMin && (
+            <p className="mt-1.5 text-[11px] text-amber-700">The server scheduler currently runs every {schedulerMin} minutes, so checks cannot happen faster than that until the scheduler is made faster.</p>
+          )}
+          <p className="mt-1 text-[10px] text-[#47464a]/60">Shorter intervals notice weather changes sooner but use more of the free server quota.</p>
+        </div>
+        <div className="h-px bg-[#c8c5ca]/20" />
         {rows.map(({ key, label, desc }, i) => (
           <React.Fragment key={key}>
             <div className="flex items-center justify-between py-3 gap-3">

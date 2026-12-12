@@ -148,6 +148,10 @@ export const DEFAULT_SETTINGS = {
   // push categories (unset = on on the server)
   overdueReminders:   true,
   weatherAdjustments: true,
+  heatAlerts:         true, // heat, hot-and-dry, strong sun
+  humidityAlerts:     true,
+  dailyWeatherSummary: false, // opt-in
+  weatherCheckMinutes: 30, // how often the server checks weather + tasks for this account: 5 | 20 | 30 | 60
   progressReminders:  true,
   autoSaveScans:      true, // save every scanned plant to My Collection automatically
   scannerViewMode:    'auto', // camera view in the scanner: auto | fit | fill

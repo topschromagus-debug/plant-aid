@@ -219,3 +219,46 @@ care scheduling. External AI: Plant.id (species), Gemini (visible symptoms and p
 **Known limitations.** Quality thresholds are provisional and uncalibrated on real photos. The recommended distances
 have not been tested with physical devices. A distant photo that passes validation may still fail identification
 or yield an inconclusive health assessment; the app then suggests a closer or leaf close-up scan.
+
+
+## Weather-adaptive care engine (wx-rules-2.0.0)
+
+Pure, deterministic rules in `src/algorithms/weatherScheduling.js`; Gemini is never involved. Every decision carries
+a rule id, the weather evidence it used and the algorithm version. The same module runs in the browser and in the
+scheduled server run (`api/_lib/tick.js`).
+
+| Rule | Fires when | Action |
+|---|---|---|
+| RAIN_FORECAST_POSTPONE / RAIN_UNEXPECTED_POSTPONE | meaningful rain today (or rain now that was not forecast) and the plant is outdoor, not sheltered | move the watering task to tomorrow, keep the original date, record why |
+| RAIN_CAP_INSPECT | already postponed twice, or too long since watering | stop postponing, ask for a soil check |
+| SOIL_DRY_KEEP / SOIL_MOIST_DEFER | a fresh soil observation | dry: keep the task whatever the forecast; moist: defer a day |
+| INDOOR_KEEP / SHELTERED_KEEP / PLACEMENT_UNKNOWN_KEEP | rain, but rain does not reach the soil (or unknown placement) | change nothing |
+| HEAT_INSPECT / HEAT_EXTREME | temperature or day maximum ≥ 35 °C / 38 °C | heat-stress + soil check task and one alert (drought-tolerant plants get different wording) |
+| HOT_DRY_INSPECT | max ≥ 33 °C, humidity ≤ 45 %, no rain expected (and no heat rule) | moisture check task + alert |
+| SUN_SENSITIVE | clear, ≥ 32 °C, shade-loving outdoor plant | move-to-shade advice (no task) |
+| LOW_HUMIDITY_CHECK | humidity ≤ 30 % now AND day average ≤ 40 %, shade/indirect-light plant | leaf + soil check |
+| HIGH_HUMIDITY_CHECK | humidity ≥ 85 % now AND day average ≥ 80 % | leaf/airflow inspection; never a diagnosis |
+| LOW_TEMP_PROTECT | temperature or minimum ≤ 12 °C | cold check for outdoor plants |
+| HEAVY_RAIN_DRAINAGE | ≥ 20 mm/day or ≥ 7.5 mm/h, rain-exposed plants | drainage check + warning |
+| WIND_PROTECT / SEVERE_ALERT | wind ≥ 10 / 17 m/s, storm codes, ≥ 30 mm/day | advice / urgent alert (safety first; replaces the lesser alerts) |
+
+**Conflicts.** Severe weather overrides everything else. All other rules produce *inspections* ("check the soil first,
+water only if dry"); none says "water now", so heat and rain advice cannot contradict each other. A postponed
+watering task that becomes due after the rain has passed is announced as "Watering schedule reassessment".
+
+**Evidence, not guesses.** A rule runs only when its inputs are present; an unknown humidity/temperature never fires a rule.
+Provider data older than 120 min is ignored. Weather-created tasks (`source: 'WEATHER'`) appear in the normal task lists, are
+announced by their alert (not a second "due" push), and are never auto-completed.
+
+**Thresholds are provisional** (`WEATHER_RULES`): general defaults, not validated per-species requirements. PlantAid has no
+species temperature/humidity ranges, so plant-specific behaviour uses only placement, rain exposure, light need and watering
+frequency (≥ 7 days ≈ drought tolerant, a proxy). Not implemented: extended dry/overcast tracking, UV index, official government alerts.
+
+**Notifications.** Priorities: info (daily summary), advisory, warning, urgent. Several affected plants share one alert; the
+daily summary (opt-in, from the user's local 07:00) is built from the same decisions and is silent on calm days.
+
+**Check frequency.** Users choose 5 / 20 / 30 / 60 minutes (`weatherCheckMinutes`). The server skips a user until their interval
+has passed, so a 60-minute choice also saves weather calls and Firestore reads. The scheduler is the floor: the default GitHub
+Actions workflow calls the tick every 30 minutes, so 5 and 20 minutes only take effect after the scheduler is made faster
+(for example a free cron-job.org job calling `/api/cron/tick` every 5 minutes with the `Authorization: Bearer CRON_SECRET`
+header, or `*/5` in the workflow) and `PLANTAID_SCHEDULER_MINUTES` is set so Settings tells the truth.

@@ -24,6 +24,7 @@ export function createFakeStore({ users = [], plants = [], tasks = [], devices =
   return {
     state: s,
     async listUsers() { return s.users.map((u) => ({ settings: {}, tz: 'Asia/Manila', ...u })); },
+    async markWeatherChecked(uid, now) { const u = s.users.find((x) => x.uid === uid); if (u) u.weatherCheckedAt = now; },
     async getPlants(uid) { return s.plants.filter((p) => p.userId === uid && !p.archived).map(clone); },
     async getPendingTasks(uid) {
       return [...s.tasks.values()].filter((t) => t.userId === uid && t.completed !== true && !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(t.status)).map(clone);

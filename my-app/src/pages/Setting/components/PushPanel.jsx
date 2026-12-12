@@ -192,10 +192,20 @@ export default function PushPanel({ uid }) {
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="push-weather" className="text-xs text-[#47464a]">Weather alert test</label>
             <select id="push-weather" value={scenario} onChange={(e) => setScenario(e.target.value)} disabled={anyBusy} className="rounded-lg border border-[#c8c5ca] bg-white px-2 py-1 text-xs text-black">
+              <option value="sunny">Sunny weather</option>
+              <option value="heat">High temperature</option>
+              <option value="extreme_heat">Extreme heat</option>
+              <option value="hot_dry">Hot and dry</option>
+              <option value="low_humidity">Low humidity</option>
+              <option value="high_humidity">High humidity</option>
               <option value="forecast">Rain expected</option>
               <option value="unexpected">Unexpected rain</option>
-              <option value="heat">High temperature</option>
+              <option value="heavy_rain">Heavy rainfall</option>
+              <option value="wind">Strong winds</option>
               <option value="severe">Severe weather</option>
+              <option value="cold">Low temperature</option>
+              <option value="recovery">Weather recovery</option>
+              <option value="summary">Daily summary</option>
             </select>
             <button onClick={onWeather} disabled={anyBusy || cool} className="rounded-xl border border-[#1b6b51] px-3 py-1.5 text-xs font-bold text-[#1b6b51] disabled:opacity-50">
               {busy === 'weather' ? 'Sending…' : 'Test Weather Notification'}

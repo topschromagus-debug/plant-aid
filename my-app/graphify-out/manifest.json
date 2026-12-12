@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "api/_lib/pushTests.js": {
-    "mtime": 1797048671.034897,
-    "seen": 1797048783.6666667,
-    "ast_hash": "53d01427c2d8c64a32aa6e38c59017f8",
+    "mtime": 1797049538.4415305,
+    "seen": 1797049632.5373285,
+    "ast_hash": "40c9cedad6d51532c9cd96c4243f0ab1",
     "semantic_hash": ""
   },
   "api/_lib/queryBuilder.js": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "api/_lib/store.js": {
-    "mtime": 1797048165.7172346,
-    "seen": 1797048783.6666746,
-    "ast_hash": "9e67bfa1c3a4f6af85ffcc25e2ecb6b3",
+    "mtime": 1797049445.6443787,
+    "seen": 1797049632.5373414,
+    "ast_hash": "1f59e7d3664b38631de86421cf47d874",
     "semantic_hash": ""
   },
   "api/_lib/subscription.js": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "api/_lib/tick.js": {
-    "mtime": 1797048714.7841227,
-    "seen": 1797048783.6666799,
-    "ast_hash": "ae15f1d430fb061c07fc8f7a86b04274",
+    "mtime": 1797049445.6413636,
+    "seen": 1797049632.5373497,
+    "ast_hash": "19282b6ae3930553beae55d5035a337d",
     "semantic_hash": ""
   },
   "api/_lib/youtubeClient.js": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "api/push.js": {
-    "mtime": 1797048671.0549252,
-    "seen": 1797048783.6666913,
-    "ast_hash": "a901714c7d8a424f6278e87fe8f72988",
+    "mtime": 1797049538.443535,
+    "seen": 1797049632.5373714,
+    "ast_hash": "228ed251698875459bc91fd4efb32520",
     "semantic_hash": ""
   },
   "api/weather.js": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "src/algorithms/notificationPolicy.js": {
-    "mtime": 1797048655.2240834,
-    "seen": 1797048783.666757,
-    "ast_hash": "ef798c02cf67f307d0942b032edb830b",
+    "mtime": 1797049445.63733,
+    "seen": 1797049632.5374925,
+    "ast_hash": "bd2f53d4d814680d31bf6f8cb6d96a93",
     "semantic_hash": ""
   },
   "src/algorithms/pixels.js": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "src/algorithms/weatherScheduling.js": {
-    "mtime": 1797048644.306669,
-    "seen": 1797048783.6667707,
-    "ast_hash": "e59cbaface113e8526ac1558a43ecd7a",
+    "mtime": 1797049412.255591,
+    "seen": 1797049632.5375173,
+    "ast_hash": "bae2e096304863e9339fe30db4ad8203",
     "semantic_hash": ""
   },
   "src/components/CameraSheet.jsx": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "src/pages/Setting/components/NotificationsModal.jsx": {
-    "mtime": 1797047372.3841183,
-    "seen": 1797047525.6477854,
-    "ast_hash": "25c269a50a6a0252abbb72e164b4d0d2",
+    "mtime": 1797049557.6926894,
+    "seen": 1797049632.538081,
+    "ast_hash": "f987e8d5de67d703af0d18a798c10a07",
     "semantic_hash": ""
   },
   "src/pages/Setting/components/ProfileModal.jsx": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": ""
   },
   "src/pages/Setting/components/PushPanel.jsx": {
-    "mtime": 1797048671.0699208,
-    "seen": 1797048783.6672316,
-    "ast_hash": "3605a02c918a4047c5b6d28634257bc9",
+    "mtime": 1797049557.694691,
+    "seen": 1797049632.5380862,
+    "ast_hash": "2f3f58ba984094d9c7cfbfd46e454c2c",
     "semantic_hash": ""
   },
   "src/pages/Setting/components/SettingsMenu.jsx": {
@@ -1560,9 +1560,9 @@
     "semantic_hash": ""
   },
   "src/pages/Setting/services/Setting.js": {
-    "mtime": 1797039123.5731635,
-    "seen": 1797047525.6478174,
-    "ast_hash": "d31648aae5ce1185f5b894a7725123d5",
+    "mtime": 1797049538.4445393,
+    "seen": 1797049632.5381036,
+    "ast_hash": "9e078ceef786779a1567800fb5deff39",
     "semantic_hash": ""
   },
   "src/pages/Setting/utils/weather.js": {
@@ -2004,9 +2004,9 @@
     "semantic_hash": ""
   },
   "tests/helpers/fakeStore.js": {
-    "mtime": 1797044416.845636,
-    "seen": 1797047525.648104,
-    "ast_hash": "4ba6786e3e24618365aa8dcf95ef815c",
+    "mtime": 1797049445.6463747,
+    "seen": 1797049632.538337,
+    "ast_hash": "b9cd273be4f0f52280a5be5352bc9344",
     "semantic_hash": ""
   },
   "tests/helpers/synth.js": {
@@ -2034,9 +2034,9 @@
     "semantic_hash": ""
   },
   "tests/pushTests.test.js": {
-    "mtime": 1797048738.9198532,
-    "seen": 1797048783.6674454,
-    "ast_hash": "ad51229d4cc792b958e1db406706202f",
+    "mtime": 1797049557.899549,
+    "seen": 1797049632.5383728,
+    "ast_hash": "7eba65050ef02066803010c2f0f906a0",
     "semantic_hash": ""
   },
   "tests/readState.test.js": {
@@ -2118,9 +2118,9 @@
     "semantic_hash": ""
   },
   "docs/ALGORITHMS.md": {
-    "mtime": 1797047463.9069061,
-    "seen": 1797047525.6482096,
-    "ast_hash": "1c057768cab9ce708ae8bcf2e2acd8e1",
+    "mtime": 1797049620.7438407,
+    "seen": 1797049632.5384347,
+    "ast_hash": "cd8d6ce85aad15dc4120ccfdf9a15d6a",
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT.md": {
@@ -2367,6 +2367,12 @@
     "mtime": 1797038151.658963,
     "seen": 1797047525.6483583,
     "ast_hash": "6bd7cfda9744514f4125b5c3108d49f6",
+    "semantic_hash": ""
+  },
+  "tests/weatherEnv.test.js": {
+    "mtime": 1797049517.6785178,
+    "seen": 1797049632.5383987,
+    "ast_hash": "4d85d6b28d871b17a0a917733dbbf8ae",
     "semantic_hash": ""
   },
   "package-lock.json": {

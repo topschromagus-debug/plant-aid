@@ -22,6 +22,10 @@ import {
   rainAssessment,
   dayKey,
   toJsDate,
+  dailyWeatherSummary,
+  isCheckDue,
+  WEATHER_RULES,
+  WEATHER_RULES_VERSION,
 } from '../../src/algorithms/weatherScheduling.js';
 import {
   prefAllows,
@@ -46,7 +50,7 @@ function reduceForecastList(list = []) {
     pop: e.pop ?? 0,
     rain: e.rain?.['3h'] ? { '3h': e.rain['3h'] } : undefined,
     weather: [{ id: e.weather?.[0]?.id ?? 800 }],
-    main: { temp: e.main?.temp ?? null },
+    main: { temp: e.main?.temp ?? null, humidity: e.main?.humidity ?? null },
     wind: { speed: e.wind?.speed ?? 0 },
   }));
 }
@@ -101,7 +105,7 @@ async function dispatchPush(ctx, uid, settings, notif, opts = {}) {
   const attempts = (doc.pushAttempts || 0) + 1;
   let results;
   try {
-    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false, testId: opts.testId }, devices);
+    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false, testId: opts.testId, priority: doc.priority }, devices);
   } catch (err) {
     ctx.log('fcm send failed', err?.code || err?.message);
     results = devices.map((d) => ({ token: d.token, ok: false, code: err?.code || 'push/network' }));
@@ -126,6 +130,12 @@ async function dispatchPush(ctx, uid, settings, notif, opts = {}) {
   ctx.stats.push[status === 'accepted_by_push_service' ? 'accepted' : status === 'pending' ? 'retry' : 'failed'] += 1;
   await store.updateNotification(id, { pushStatus: status, pushAttempts: attempts, pushedAt: new Date(), pushAccepted: accepted, pushFailed: results.length - accepted });
   return status;
+}
+
+/** Hour of day (0-23) in the user's timezone. */
+function localHour(date, tz) {
+  const h = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(date);
+  return Number(h);
 }
 
 function makeNotification({ uid, kind, ref, slot, title, body, url, extra = {} }) {
@@ -172,7 +182,7 @@ async function processUser(ctx, user, weatherData) {
     const n = d.notification || { kind: 'schedule_changed', title: 'Check the soil', body: d.reason, url: `/plants/${d.plantId}` };
     const notif = makeNotification({
       uid, kind: n.kind, ref: d.taskId, slot: todayKey, title: n.title, body: n.body, url: n.url || `/plants/${d.plantId}`,
-      extra: { taskId: d.taskId, plantId: d.plantId, ruleId: d.ruleId },
+      extra: { taskId: d.taskId, plantId: d.plantId, ruleId: d.ruleId, priority: 'advisory', rulesVersion: WEATHER_RULES_VERSION },
     });
     const applied = await store.applyAdjustment(uid, { task, patch, record, notification: notif });
     if (!applied) continue;
@@ -206,6 +216,8 @@ async function processUser(ctx, user, weatherData) {
       source: 'WEATHER',
       note: extra.note,
       weatherRule: extra.ruleId,
+      weatherReason: extra.reason,
+      rulesVersion: WEATHER_RULES_VERSION,
     });
     if (created) {
       ctx.stats.extraTasks += 1;
@@ -216,14 +228,25 @@ async function processUser(ctx, user, weatherData) {
   for (const alert of result.alerts) {
     await emit(ctx, uid, settings, makeNotification({
       uid, kind: alert.kind, ref: `${uid}_${alert.ruleId}`, slot: todayKey, title: alert.title, body: alert.body, url: alert.url,
-      extra: { ruleId: alert.ruleId, plantIds: alert.plantIds },
+      extra: { ruleId: alert.ruleId, plantIds: alert.plantIds, priority: alert.priority || 'advisory', rulesVersion: WEATHER_RULES_VERSION, weather: alert.evidence },
     }));
+  }
+
+  // optional once-a-day plant-care forecast, built from the same decisions (opt-in; never repeated that day)
+  if (settings?.dailyWeatherSummary === true && localHour(now, tz) >= (Number(settings.dailySummaryHour) || WEATHER_RULES.summaryDefaultHour)) {
+    const sum = dailyWeatherSummary({ result, weather, now, tz });
+    if (sum) {
+      await emit(ctx, uid, settings, makeNotification({
+        uid, kind: 'weather_summary', ref: uid, slot: sum.slot, title: sum.title, body: sum.body, url: sum.url,
+        extra: { priority: 'info', rulesVersion: WEATHER_RULES_VERSION },
+      }));
+    }
   }
 
   // 2. due + overdue care tasks
   const known = new Set(plants.map((p) => p.id));
   const gone = new Set(tasks.filter((t) => t.userPlantId && !known.has(t.userPlantId)).map((t) => t.userPlantId));
-  const fresh = tasks.filter((t) => t.id !== 'new');
+  const fresh = tasks.filter((t) => t.id !== 'new' && t.source !== 'WEATHER'); // weather tasks are already announced by their alert
   const due = dueTasksToNotify({ tasks: fresh, now, archivedPlantIds: gone });
   const overdue = overdueTasksToNotify({ tasks: fresh, now, archivedPlantIds: gone });
 
@@ -232,6 +255,12 @@ async function processUser(ctx, user, weatherData) {
     ...overdue.map(({ task, slot }) => ({ task, slot, overdue: true })),
   ].map((x) => {
     const m = messageForTask(x.task, plantName.get(x.task.userPlantId), { overdue: x.overdue });
+    // A watering task that rain pushed back is now due and the rain has passed: ask for a soil check, not blind watering.
+    const recovered = !x.overdue && x.task.type === 'WATER' && Number(x.task.postponeCount) > 0 && weather.available && !rainAssessment(weather).any;
+    if (recovered) {
+      const nm = plantName.get(x.task.userPlantId) || 'your plant';
+      return { ...x, message: { ...m, title: 'Watering schedule reassessment', body: `Rainfall conditions have improved. Check ${nm}'s soil before completing its postponed watering task.` } };
+    }
     return { ...x, message: m };
   });
 
@@ -293,7 +322,7 @@ async function retryPending(ctx) {
  */
 export function newStats() {
   return {
-    users: 0, weatherFetches: 0, weatherErrors: 0, weatherUnavailableUsers: 0, adjustments: 0, extraTasks: 0, notifications: 0, tokensRemoved: 0,
+    users: 0, usersNotDue: 0, weatherFetches: 0, weatherErrors: 0, weatherUnavailableUsers: 0, adjustments: 0, extraTasks: 0, notifications: 0, tokensRemoved: 0,
     push: { accepted: 0, failed: 0, retry: 0, recovered: 0 }, partial: false, skipped: null, errors: 0,
   };
 }
@@ -314,7 +343,10 @@ export async function runTick({ store, push, fetchWeather, now = new Date(), bud
   try {
     try { await retryPending(ctx); } catch (err) { stats.errors += 1; log('retryPending failed', err?.message); }
 
-    const users = await store.listUsers();
+    const allUsers = await store.listUsers();
+    // each user decides how often background checks run (5 / 20 / 30 / 60 min); the scheduler may be slower than that
+    const users = allUsers.filter((u) => isCheckDue({ settings: u.settings, checkedAt: u.weatherCheckedAt, now }));
+    stats.usersNotDue = allUsers.length - users.length;
     const cells = new Map();
     for (const u of users) {
       if (!cells.has(u.geoKey)) cells.set(u.geoKey, { geoKey: u.geoKey, lat: u.lat, lon: u.lon, users: [] });
@@ -331,6 +363,7 @@ export async function runTick({ store, push, fetchWeather, now = new Date(), bud
         try {
           const r = await processUser(ctx, user, weatherData);
           stats.users += 1;
+          await store.markWeatherChecked?.(user.uid, now);
           evalNow = r.rain;
         } catch (err) {
           stats.errors += 1;
