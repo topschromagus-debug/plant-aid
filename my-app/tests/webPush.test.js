@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isPushEndpoint, validateSubscription } from '../api/_lib/subscription.js';
-import { createPushSender } from '../api/_lib/store.js';
+import { createPushSender, vapidProblems } from '../api/_lib/store.js';
 import { classifyFcmError } from '../src/algorithms/notificationPolicy.js';
 
 const EP = 'https://fcm.googleapis.com/fcm/send/' + 'x'.repeat(60);
@@ -36,8 +36,8 @@ test('sender: needs VAPID keys, sends an encrypted payload per device and report
       if (sub.endpoint.endsWith('down')) throw new Error('socket hang up');
     },
   };
-  const sender = createPushSender({ env: { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'https://example.com' }, lib });
-  assert.equal(sender.publicKey, 'pub');
+  const sender = createPushSender({ env: { VAPID_PUBLIC_KEY: 'B' + 'x'.repeat(86), VAPID_PRIVATE_KEY: 'y'.repeat(43), VAPID_SUBJECT: 'https://example.com' }, lib });
+  assert.equal(sender.publicKey, 'B' + 'x'.repeat(86));
   const ok = EP; const gone = EP + 'gone'; const down = EP + 'down'; const legacy = 'old-fcm-token';
   const devices = [{ token: ok, keys: KEYS }, { token: gone, keys: KEYS }, { token: down, keys: KEYS }, { token: legacy }];
   const res = await sender.send([ok, gone, down, legacy], { title: 'T', body: 'B', url: '/plants/1', notificationId: 'n1', silent: true }, devices);
@@ -45,7 +45,7 @@ test('sender: needs VAPID keys, sends an encrypted payload per device and report
   assert.equal(calls.length, 3, 'the legacy record is never sent');
   assert.equal(calls[0].payload.title, 'T');
   assert.equal(calls[0].payload.silent, '1');
-  assert.equal(calls[0].opts.vapidDetails.privateKey, 'priv'); // used server-side only
+  assert.equal(calls[0].opts.vapidDetails.privateKey, 'y'.repeat(43)); // used server-side only
   assert.deepEqual(res.map((r) => classifyFcmError(r.code)).slice(1), ['remove', 'retry', 'remove']);
   assert.equal(classifyFcmError('push/400'), 'fail');
   assert.equal(classifyFcmError('push/503'), 'retry');
@@ -65,4 +65,18 @@ test('no Firebase Messaging remains in the app or server', () => {
   for (const f of ['../src/service/pushClient.js', '../api/_lib/firebaseAdmin.js', '../api/_lib/store.js', '../api/push.js']) {
     assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /firebase\/messaging|firebase-admin\/messaging|getMessaging|sendEachForMulticast/, f);
   }
+});
+
+test('VAPID configuration problems are named precisely, and common paste slips are tolerated', () => {
+  const pub = 'B' + 'x'.repeat(86); // 65 bytes
+  const priv = 'y'.repeat(43); // 32 bytes
+  assert.deepEqual(vapidProblems({}), ['VAPID_PUBLIC_KEY is missing', 'VAPID_PRIVATE_KEY is missing']);
+  assert.deepEqual(vapidProblems({ VAPID_PUBLIC_KEY: pub }), ['VAPID_PRIVATE_KEY is missing']);
+  assert.match(vapidProblems({ VAPID_PUBLIC_KEY: 'nope!', VAPID_PRIVATE_KEY: priv })[0], /not a valid key/);
+  assert.deepEqual(vapidProblems({ VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv }), []);
+  // pasted with quotes, spaces or the "NAME=" prefix
+  assert.deepEqual(vapidProblems({ VAPID_PUBLIC_KEY: ` "VAPID_PUBLIC_KEY=${pub}" `, VAPID_PRIVATE_KEY: `VAPID_PRIVATE_KEY=${priv}` }), []);
+  const s = createPushSender({ env: { VAPID_PUBLIC_KEY: `VAPID_PUBLIC_KEY=${pub}`, VAPID_PRIVATE_KEY: `"${priv}"` }, lib: { sendNotification: async () => {} } });
+  assert.equal(s.publicKey, pub);
+  assert.ok(!JSON.stringify(vapidProblems({ VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: 'bad' })).includes('bad'), 'values are never echoed');
 });

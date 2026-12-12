@@ -184,3 +184,22 @@ test('config returns only the PUBLIC VAPID key; without keys it is a clear 503',
   const none = await call({ action: 'config' }, { store });
   assert.equal(none.status, 503);
 });
+
+test('weather test: a labelled sample goes to the caller device, changes no schedule and creates no weather data', async () => {
+  const store = mk({ tasks: [{ id: 't1', userId: 'uid-1', userPlantId: 'p1', type: 'WATER', status: 'PENDING', reminderDate: new Date('2026-03-10T08:00:00+08:00') }] });
+  const before = JSON.stringify([...store.state.tasks.values()]);
+  const fake = createFakePush();
+  const r = await call({ action: 'test_weather', token: TOKEN, scenario: 'forecast' }, { store, push: fake });
+  assert.equal(r.status, 200);
+  assert.equal(r.json().test.status, 'accepted_by_push_service');
+  assert.equal(r.json().test.scenario, 'forecast');
+  assert.equal(fake.sent[0].message.title, 'PlantAid Weather Test');
+  assert.match(fake.sent[0].message.body, /^Test alert/);
+  assert.deepEqual(fake.sent[0].tokens, [TOKEN]);
+  assert.equal(JSON.stringify([...store.state.tasks.values()]), before, 'schedules untouched');
+  assert.equal(store.state.adjustments.size, 0);
+  assert.deepEqual(Object.keys(store.state.weatherCache), []);
+  resetRateForTests();
+  assert.equal((await call({ action: 'test_weather', token: TOKEN, scenario: 'tornado' }, { store, push: fake })).status, 400);
+  assert.equal((await call({ action: 'test_weather', token: TOKEN, scenario: 'heat' }, { store, push: fake })).status, 429); // shared cooldown
+});

@@ -157,6 +157,17 @@ export function classifyFcmError(code) { // name kept; also classifies Web Push 
   return 'retry';
 }
 
+/**
+ * One push for several plants affected by the SAME weather event. Every plant keeps its own adjustment
+ * record and in-app notification; only the phone alert is combined.
+ */
+export function groupedWeatherMessage(kind, count) {
+  const n = Number(count) || 0;
+  if (kind === 'rain_expected') return { title: 'Rain expected today', body: `Watering schedules for ${n} outdoor plants have been adjusted. Review your updated care tasks.`, url: '/dashboard' };
+  if (kind === 'rain_detected') return { title: 'Rain reported in your area', body: `Your outdoor plants may have received rainwater. Watering for ${n} plants has been adjusted. Check the soil before watering again.`, url: '/dashboard' };
+  return { title: 'Watering schedules adjusted', body: `${n} watering tasks were adjusted. Review your updated care tasks.`, url: '/dashboard' };
+}
+
 /** Is it worth telling the user about this weather event today? (one per kind/day) */
 export function weatherNoticeId({ userId, ruleId, now, tz }) {
   return notificationId({ kind: 'weather', ref: `${userId}_${ruleId}`, slot: dayKey(now, tz) });

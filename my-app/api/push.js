@@ -6,6 +6,7 @@
 //   { action: 'status',     token? }                 real server + device + last-test status for diagnostics
 //   { action: 'test',       token }                  send a real test push to THIS device
 //   { action: 'test_delayed', token, delaySeconds }  schedule a test for later (runs server-side, app may be closed)
+//   { action: 'test_weather', token, scenario }      send a clearly labelled SAMPLE weather alert (changes no schedule, creates no weather data)
 //   { action: 'confirm',    testId, event }          record what the user/app observed about a test
 //   { action: 'notify', kind: 'plant_health', plantId, symptom, scanId }
 //
@@ -17,12 +18,12 @@
 
 import { requireUser, readJson, send, methodGuard } from './_lib/http.js';
 import { AdminConfigError } from './_lib/firebaseAdmin.js';
-import { createAdminStore, createPushSender } from './_lib/store.js';
+import { createAdminStore, createPushSender, vapidProblems } from './_lib/store.js';
 import { isPushEndpoint, validateSubscription } from './_lib/subscription.js';
 import { makeSendContext, makeNotification, emit } from './_lib/tick.js';
 import { describeUserAgent } from './_lib/device.js';
 import {
-  allowedDelays, COOLDOWN_MS, cooldownReason, dispatchTest, expireIfStale, newTestId, publicTest,
+  allowedDelays, WEATHER_SCENARIOS, COOLDOWN_MS, cooldownReason, dispatchTest, expireIfStale, newTestId, publicTest,
 } from './_lib/pushTests.js';
 import { messageForHealth } from '../src/algorithms/notificationPolicy.js';
 
@@ -102,6 +103,7 @@ export default async function handler(req, res, deps = {}) {
           ok: true,
           service: 'available',
           pushReady,
+          pushProblems: pushReady ? [] : (deps.push ? [] : vapidProblems(deps.env || process.env)),
           deviceCount: devices.length,
           deviceRegistered: Boolean(device),
           device: device ? {
@@ -116,12 +118,15 @@ export default async function handler(req, res, deps = {}) {
       }
 
       case 'test':
+      case 'test_weather':
       case 'test_delayed': {
         if (!validToken) return send(res, 400, { error: 'token_required' });
         const device = await store.getDeviceByToken(uid, body.token); // looked up under the caller's own uid
         if (!device) return send(res, 409, { error: 'device_not_registered' });
 
         const delayed = body.action === 'test_delayed';
+        const weatherTest = body.action === 'test_weather';
+        if (weatherTest && !WEATHER_SCENARIOS.includes(body.scenario)) return send(res, 400, { error: 'invalid_scenario', allowed: WEATHER_SCENARIOS });
         const delays = allowedDelays(deps.env || process.env);
         const delaySeconds = Number(body.delaySeconds);
         if (delayed && !delays.includes(delaySeconds)) return send(res, 400, { error: 'invalid_delay', allowed: delays });
@@ -133,7 +138,7 @@ export default async function handler(req, res, deps = {}) {
         const push = deps.push || createPushSender();
         const settings = await store.getUserSettings(uid);
         const id = newTestId(now);
-        const base = { kind: delayed ? 'delayed' : 'immediate', deviceId: device.id, delaySeconds: delayed ? delaySeconds : null };
+        const base = { kind: delayed ? 'delayed' : weatherTest ? 'weather' : 'immediate', scenario: weatherTest ? body.scenario : null, deviceId: device.id, delaySeconds: delayed ? delaySeconds : null };
 
         if (!delayed) {
           await store.createPushTest(uid, id, { ...base, status: 'requested' });

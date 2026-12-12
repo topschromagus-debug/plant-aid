@@ -217,11 +217,32 @@ export function createAdminStore(db = getAdminDb()) {
  * keys are read from the device record. Returns one result per token so callers can clean up dead devices.
  * Result codes are `push/<http status>` (or `push/network`, `push/legacy`).
  */
+/** Tolerate the common copy/paste slips: surrounding quotes/spaces and a leading "NAME=". */
+function cleanEnv(raw, name) {
+  let v = String(raw ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  if (v.toUpperCase().startsWith(`${name}=`)) v = v.slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
+  return v;
+}
+const b64urlLen = (v) => (/^[A-Za-z0-9_-]+$/.test(v) ? Buffer.from(v, 'base64url').length : -1);
+
+/** What is wrong with the VAPID configuration (names only, never values). Empty = fine. */
+export function vapidProblems(env = process.env) {
+  const out = [];
+  const pub = cleanEnv(env.VAPID_PUBLIC_KEY, 'VAPID_PUBLIC_KEY');
+  const priv = cleanEnv(env.VAPID_PRIVATE_KEY, 'VAPID_PRIVATE_KEY');
+  if (!pub) out.push('VAPID_PUBLIC_KEY is missing');
+  else if (b64urlLen(pub) !== 65) out.push('VAPID_PUBLIC_KEY is not a valid key (copy only the value)');
+  if (!priv) out.push('VAPID_PRIVATE_KEY is missing');
+  else if (b64urlLen(priv) !== 32) out.push('VAPID_PRIVATE_KEY is not a valid key (copy only the value)');
+  return out;
+}
+
 export function createPushSender({ env = process.env, lib = webpush } = {}) {
-  const publicKey = (env.VAPID_PUBLIC_KEY || '').trim();
-  const privateKey = (env.VAPID_PRIVATE_KEY || '').trim();
-  if (!publicKey || !privateKey) throw new AdminConfigError('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not set');
-  const subject = (env.VAPID_SUBJECT || '').trim() || `https://${env.VERCEL_PROJECT_PRODUCTION_URL || 'plant-aid-sandy.vercel.app'}`;
+  const problems = vapidProblems(env);
+  if (problems.length) throw new AdminConfigError(problems.join('; '));
+  const publicKey = cleanEnv(env.VAPID_PUBLIC_KEY, 'VAPID_PUBLIC_KEY');
+  const privateKey = cleanEnv(env.VAPID_PRIVATE_KEY, 'VAPID_PRIVATE_KEY');
+  const subject = cleanEnv(env.VAPID_SUBJECT, 'VAPID_SUBJECT') || `https://${env.VERCEL_PROJECT_PRODUCTION_URL || 'plant-aid-sandy.vercel.app'}`;
   const vapidDetails = { subject, publicKey, privateKey };
   return {
     publicKey,

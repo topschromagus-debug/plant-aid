@@ -28,6 +28,7 @@ import {
   dueTasksToNotify,
   overdueTasksToNotify,
   messageForTask,
+  groupedWeatherMessage,
   limitBurst,
   notificationId,
   classifyFcmError,
@@ -162,6 +163,7 @@ async function processUser(ctx, user, weatherData) {
   const result = decideWeatherActions({ now, tz, tasks, plants, weather, previous });
   if (result.disclosure) ctx.stats.weatherUnavailableUsers += 1;
 
+  const adjustedNotifs = [];
   for (const d of result.decisions) {
     const task = tasks.find((t) => t.id === d.taskId);
     if (!task) continue;
@@ -177,7 +179,18 @@ async function processUser(ctx, user, weatherData) {
     ctx.stats.adjustments += 1;
     ctx.stats.notifications += 1;
     tasks = tasks.map((t) => (t.id === task.id ? { ...t, ...patch } : t));
-    await dispatchPush(ctx, uid, settings, notif);
+    adjustedNotifs.push(notif);
+  }
+
+  // Several plants hit by the same weather event: one phone alert, every in-app record kept.
+  const byKind = new Map();
+  for (const n of adjustedNotifs) byKind.set(n.doc.kind, [...(byKind.get(n.doc.kind) || []), n]);
+  for (const [kind, list] of byKind) {
+    if (list.length < 2) { await dispatchPush(ctx, uid, settings, list[0]); continue; }
+    const [first, ...rest] = list;
+    for (const n of rest) await store.updateNotification(n.id, { pushStatus: 'grouped', groupedInto: first.id });
+    const g = groupedWeatherMessage(kind, list.length);
+    await dispatchPush(ctx, uid, settings, { id: first.id, doc: { ...first.doc, title: g.title, body: g.body, url: g.url } });
   }
 
   for (const extra of result.extraTasks) {

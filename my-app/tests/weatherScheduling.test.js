@@ -180,3 +180,25 @@ test('forecast summaries use the USER day, not UTC (late evening UTC is tomorrow
   assert.equal(input.today.pop, 20);
   assert.equal(input.tomorrow.pop, 90);
 });
+
+test('heavy rain: drainage alert for rain-exposed outdoor plants only; severe supersedes it; sheltered/indoor get none', () => {
+  const heavy = wx({ current: { weatherId: 502, temp: 27, wind: 3, rain1h: 2, rainingNow: true, description: 'heavy rain' }, today: { ...rainyDay, rainMm: 22 } });
+  const a = run({ weather: heavy, tasks: [] });
+  assert.deepEqual(a.alerts.map((x) => x.ruleId), ['HEAVY_RAIN_DRAINAGE']);
+  assert.deepEqual(a.alerts[0].plantIds, ['p1']);
+  assert.equal(run({ weather: heavy, tasks: [], plants: [plant({ rainExposure: 'sheltered' })] }).alerts.length, 0);
+  assert.equal(run({ weather: heavy, tasks: [], plants: [plant({ placement: 'indoor' })] }).alerts.length, 0);
+  const moderate = wx({ today: { ...rainyDay, rainMm: WEATHER_RULES.heavyRainMmDay - 1 } });
+  assert.equal(run({ weather: moderate, tasks: [] }).alerts.length, 0);
+  const severe = wx({ today: { ...rainyDay, rainMm: WEATHER_RULES.severeRainMmDay + 1 } });
+  assert.deepEqual(run({ weather: severe, tasks: [] }).alerts.map((x) => x.ruleId), ['SEVERE_ALERT']);
+  const byHour = wx({ current: { weatherId: 503, temp: 27, wind: 3, rain1h: WEATHER_RULES.heavyRainMm1h, rainingNow: true }, today: rainyDay });
+  assert.equal(run({ weather: byHour, tasks: [] }).alerts[0].ruleId, 'HEAVY_RAIN_DRAINAGE');
+});
+
+test('thresholds are explicit, ordered and documented in one place', () => {
+  const R = WEATHER_RULES;
+  assert.ok(R.meaningfulRainMm < R.heavyRainMmDay && R.heavyRainMmDay < R.severeRainMmDay);
+  assert.ok(R.windMs < R.severeWindMs);
+  for (const k of ['meaningfulRainMm', 'heavyRainMmDay', 'heavyRainMm1h', 'heatC', 'windMs', 'severeWindMs', 'staleWeatherMinutes']) assert.ok(Number.isFinite(R[k]) && R[k] > 0, k);
+});

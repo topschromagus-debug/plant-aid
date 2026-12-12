@@ -20,6 +20,7 @@
 //   HEAT_INSPECT   hot day -> add a heat-stress check (once per plant per day)
 //   WIND_PROTECT   strong wind -> protective alert (once per day)
 //   SEVERE_ALERT   thunderstorm / extreme weather -> alert (once per day)
+//   HEAVY_RAIN_DRAINAGE  heavy rain (rain-exposed outdoor plants) -> check drainage / waterlogging (once per day)
 //   WEATHER_UNAVAILABLE -> change nothing, say so
 //
 // "Meaningful rain" and the other thresholds are PROVISIONAL (WEATHER_RULES).
@@ -38,6 +39,8 @@ export const WEATHER_RULES = {
   windMs: 10, // ~36 km/h
   severeWindMs: 17, // ~61 km/h
   severeRainMmDay: 30,
+  heavyRainMmDay: 20, // daily total (mm) from which rain is "heavy" for potted/bedded plants: drainage matters
+  heavyRainMm1h: 7.5, // mm in one hour: the usual "heavy rain" band of tropical weather services
   staleWeatherMinutes: 120, // do not act on weather older than this
 };
 
@@ -311,6 +314,9 @@ export function decideWeatherActions({ now = new Date(), tz = 'UTC', tasks = [],
     const id = weather.current?.weatherId ?? 800;
     const severe = wind >= R.severeWindMs || [781, 900, 901, 902, 962].includes(id) || (weather.today?.rainMm ?? 0) >= R.severeRainMmDay || (weather.today?.thunder && rain.any && (weather.today?.pop ?? 0) >= 80);
     const ids = outdoor.map((p) => p.id);
+    // drainage only matters where the rain reaches the soil: sheltered plants are excluded
+    const exposed = outdoor.filter((p) => p.rainExposure !== 'sheltered');
+    const heavy = (weather.today?.rainMm ?? 0) >= R.heavyRainMmDay || (weather.current?.rain1h ?? 0) >= R.heavyRainMm1h;
     if (severe) {
       out.alerts.push({
         ruleId: 'SEVERE_ALERT',
@@ -321,8 +327,19 @@ export function decideWeatherActions({ now = new Date(), tz = 'UTC', tasks = [],
         url: '/dashboard',
         dedupeKey: `SEVERE_ALERT:${todayKey}`,
       });
-    } else if (wind >= R.windMs) {
-      out.alerts.push({
+    } else {
+      if (heavy && exposed.length) {
+        out.alerts.push({
+          ruleId: 'HEAVY_RAIN_DRAINAGE',
+          kind: 'weather_alert',
+          title: 'Heavy rain today',
+          body: 'Heavy rain is expected. Check that pots and beds drain well, empty saucers and protect delicate plants from waterlogging.',
+          plantIds: exposed.map((p) => p.id),
+          url: '/dashboard',
+          dedupeKey: `HEAVY_RAIN_DRAINAGE:${todayKey}`,
+        });
+      }
+      if (wind >= R.windMs) out.alerts.push({
         ruleId: 'WIND_PROTECT',
         kind: 'weather_alert',
         title: 'Strong wind today',
@@ -396,5 +413,6 @@ export function ruleLabel(ruleId) {
     HEAT_INSPECT: 'Hot weather',
     WIND_PROTECT: 'Strong wind',
     SEVERE_ALERT: 'Severe weather',
+    HEAVY_RAIN_DRAINAGE: 'Heavy rain',
   })[ruleId] || 'Weather';
 }

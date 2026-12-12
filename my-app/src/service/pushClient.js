@@ -162,6 +162,18 @@ export async function sendTestPush() {
   return { ok: false, test: data.test, message: 'The push service did not accept the test. Try registering this device again.' };
 }
 
+/** A clearly labelled SAMPLE weather alert. Changes no schedule and creates no weather data. */
+export async function sendWeatherTestPush(scenario) {
+  const token = localToken();
+  if (!token) return { ok: false, message: TEST_ERRORS.token_required };
+  const res = await apiFetch('/api/push', { method: 'POST', json: { action: 'test_weather', token, scenario } });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 429) return { ok: false, message: `Please wait ${Math.ceil((data.retryAfterMs || 15000) / 1000)} seconds before another test.` };
+  if (!res.ok) return { ok: false, message: TEST_ERRORS[data.error] || 'The weather test could not be sent.' };
+  if (data.test?.status === 'accepted_by_push_service') return { ok: true, test: data.test, message: 'Sample weather alert sent. Check your device notifications. Your care schedule was not changed.' };
+  return { ok: false, test: data.test, message: data.test?.status === 'skipped_pref' ? 'Push notifications are switched off in your settings.' : 'The push service did not accept the test.' };
+}
+
 /** Ask the server to send the test later, from the server (works with the app closed). */
 export async function sendDelayedTestPush(delaySeconds) {
   const token = localToken();

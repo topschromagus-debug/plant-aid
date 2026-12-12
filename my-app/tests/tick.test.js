@@ -267,3 +267,52 @@ test('cron endpoint authorisation: secret required, constant-time compare', () =
   assert.equal(authorizedCron(`Bearer ${secret}`, ''), false);
   assert.equal(authorizedCron(`Bearer short`, 'short'), false); // secrets under 16 chars are refused outright
 });
+
+test('several plants hit by the same rain: every task adjusted and recorded, ONE grouped push (no spam)', async () => {
+  const plants = [plant(), plant({ id: 'p2', nickname: 'Rose' }), plant({ id: 'p3', nickname: 'Mint' }), plant({ id: 'p4', nickname: 'Fern', placement: 'indoor' })];
+  const tasks = [task(), task({ id: 't2', userPlantId: 'p2' }), task({ id: 't3', userPlantId: 'p3' }), task({ id: 't4', userPlantId: 'p4' })];
+  const t = setup({ plants, tasks });
+  const stats = await t.run(T0);
+  assert.equal(stats.adjustments, 3, 'the indoor plant is not adjusted');
+  assert.equal(t.store.state.adjustments.size, 3, 'each plant keeps its own adjustment record');
+  const notifs = [...t.store.state.notifications.values()].filter((n) => n.kind === 'rain_expected');
+  assert.equal(notifs.length, 3, 'each plant keeps its own in-app notification');
+  const rainPushes = t.push.sent.filter((x) => x.message.kind === 'rain_expected');
+  assert.equal(rainPushes.length, 1, 'but the phone gets one rain alert');
+  assert.equal(rainPushes[0].message.title, 'Rain expected today');
+  assert.match(rainPushes[0].message.body, /3 outdoor plants/);
+  assert.equal(t.push.sent.length, 2, 'plus the normal reminder for the indoor plant, whose watering is still due');
+  assert.equal(notifs.filter((n) => n.pushStatus === 'grouped').length, 2);
+  // the next 30-minute run neither moves them again nor re-sends
+  await t.run(min(30));
+  assert.equal(t.push.sent.length, 2);
+  assert.equal(t.store.state.adjustments.size, 3);
+});
+
+test('turning weather push off never stops the weather algorithm from adjusting schedules', async () => {
+  const t = setup({ users: [user({ settings: { weatherAdjustments: false, weatherAlerts: false } })] });
+  const stats = await t.run(T0);
+  assert.equal(stats.adjustments, 1);
+  assert.equal(t.store.state.tasks.get('t1').weatherAdjustment.ruleId, 'RAIN_FORECAST_POSTPONE');
+  assert.equal(t.push.sent.length, 0);
+  assert.equal([...t.store.state.notifications.values()][0].pushStatus, 'skipped_pref'); // still in the bell
+});
+
+test('heavy rain / strong wind produce one alert per day each, only for outdoor owners, and respect the weather-alert preference', async () => {
+  const heavyWind = () => ({
+    current: { weatherId: 502, description: 'heavy rain', temp: 26, wind: 12, rain1h: 8, rainingNow: true },
+    forecastList: [{ dt: Date.parse('2026-03-10T03:00:00Z') / 1000, pop: 0.9, rain: { '3h': 22 }, weather: [{ id: 502 }], main: { temp: 26 }, wind: { speed: 12 } }],
+  });
+  const a = setup({ weather: heavyWind, tasks: [] });
+  await a.run(T0);
+  await a.run(min(30));
+  const alerts = [...a.store.state.notifications.values()].filter((n) => n.kind === 'weather_alert');
+  assert.deepEqual(alerts.map((n) => n.ruleId).sort(), ['HEAVY_RAIN_DRAINAGE', 'WIND_PROTECT']);
+  assert.equal(a.push.sent.length, 2, 'two alerts today, none repeated on the next run');
+  const off = setup({ weather: heavyWind, tasks: [], users: [user({ settings: { weatherAlerts: false } })] });
+  await off.run(T0);
+  assert.equal(off.push.sent.length, 0);
+  const indoor = setup({ weather: heavyWind, tasks: [], plants: [plant({ placement: 'indoor' })] });
+  await indoor.run(T0);
+  assert.equal([...indoor.store.state.notifications.values()].length, 0);
+});

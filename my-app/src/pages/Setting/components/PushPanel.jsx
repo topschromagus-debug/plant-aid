@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getDeviceDiagnostics, getServerPushStatus, enablePush, disablePush, hasLocalToken,
-  sendTestPush, sendDelayedTestPush, confirmTest, onForegroundPush,
+  sendTestPush, sendDelayedTestPush, sendWeatherTestPush, confirmTest, onForegroundPush,
 } from '../../../service/pushClient';
 
 const TONE = {
@@ -35,7 +35,7 @@ function buildRows(diag, server, registered) {
   let serverRow = { tone: 'idle', text: 'Not checked' };
   if (server) {
     if (server.service !== 'available') serverRow = { tone: 'bad', text: 'Unavailable' };
-    else if (server.pushReady === false) serverRow = { tone: 'bad', text: 'Unavailable (keys missing)' };
+    else if (server.pushReady === false) serverRow = { tone: 'bad', text: server.pushProblems?.length ? `Unavailable: ${server.pushProblems.join('; ')}` : 'Unavailable (keys missing)' };
     else serverRow = { tone: 'ok', text: 'Available' };
   }
   rows.push({ label: 'Server notification service', ...serverRow });
@@ -69,6 +69,7 @@ export default function PushPanel({ uid }) {
   const [msg, setMsg] = useState(null);
   const [delay, setDelay] = useState(30);
   const [cool, setCool] = useState(false);
+  const [scenario, setScenario] = useState('forecast');
   const coolTimer = useRef(null);
   const registered = hasLocalToken(uid);
 
@@ -117,6 +118,7 @@ export default function PushPanel({ uid }) {
   const onOff = () => run('off', async () => { await disablePush(); return { ok: true, message: 'This device will no longer receive push notifications.' }; });
   const onTest = () => run('test', async () => { const r = await sendTestPush(); if (r.test) startCooldown(); return r; });
   const onDelayed = () => run('delayed', async () => { const r = await sendDelayedTestPush(delay); if (r.ok) startCooldown(); return r; });
+  const onWeather = () => run('weather', async () => { const r = await sendWeatherTestPush(scenario); if (r.test) startCooldown(); return r; });
   const onAnswer = (event) => run('refresh', async () => { await confirmTest(server.lastTest.id, event); return { ok: true, message: event === 'confirmed' ? 'Thanks, noted.' : 'Noted. See the tips below to find the cause.' }; });
 
   if (!diag) {
@@ -187,6 +189,19 @@ export default function PushPanel({ uid }) {
               {busy === 'delayed' ? 'Scheduling…' : 'Send Delayed Test Notification'}
             </button>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="push-weather" className="text-xs text-[#47464a]">Weather alert test</label>
+            <select id="push-weather" value={scenario} onChange={(e) => setScenario(e.target.value)} disabled={anyBusy} className="rounded-lg border border-[#c8c5ca] bg-white px-2 py-1 text-xs text-black">
+              <option value="forecast">Rain expected</option>
+              <option value="unexpected">Unexpected rain</option>
+              <option value="heat">High temperature</option>
+              <option value="severe">Severe weather</option>
+            </select>
+            <button onClick={onWeather} disabled={anyBusy || cool} className="rounded-xl border border-[#1b6b51] px-3 py-1.5 text-xs font-bold text-[#1b6b51] disabled:opacity-50">
+              {busy === 'weather' ? 'Sending…' : 'Test Weather Notification'}
+            </button>
+          </div>
+          <p className="text-[11px] text-[#47464a]">The weather test only sends a labelled sample alert. It does not change your care schedule or create weather data.</p>
           <p className="text-[11px] text-[#47464a]">The delayed test is sent by our server, so you can close PlantAid or lock your phone and see whether it still arrives.</p>
         </div>
       )}

@@ -18,6 +18,11 @@ export const TEST_COPY = {
     title: 'PlantAid Test Notification',
     body: 'Your PlantAid push notifications are working. You can now receive plant care reminders and weather alerts.',
   },
+  // Weather TEST alerts: clearly labelled samples. They never touch schedules or create weather records.
+  weather_forecast: { title: 'PlantAid Weather Test', body: 'Test alert — rain is expected today. Outdoor watering may need to be postponed.' },
+  weather_unexpected: { title: 'PlantAid Weather Test', body: 'Test alert — rain was reported in your area. Eligible watering tasks may be adjusted.' },
+  weather_heat: { title: 'PlantAid Weather Test', body: 'Test alert — it is very hot today. Outdoor plants may need a moisture and heat-stress check.' },
+  weather_severe: { title: 'PlantAid Weather Test', body: 'Test alert — severe weather is expected. Outdoor plants may need protection.' },
   delayed: {
     title: 'PlantAid Background Notification Test',
     body: 'If you received this while PlantAid was closed, background push delivery is working on this device.',
@@ -27,6 +32,7 @@ export const TEST_COPY = {
 export const COOLDOWN_MS = 15_000; // minimum time between test requests per account
 export const STALE_AFTER_MS = 90_000; // a delayed test not sent this long after its due time is "expired"
 const BASE_DELAYS = [15, 30, 45];
+export const WEATHER_SCENARIOS = ['forecast', 'unexpected', 'heat', 'severe'];
 
 /**
  * Delays the deployment can honour. A delayed test is executed by a serverless function that stays
@@ -50,6 +56,7 @@ export function publicTest(t) {
   return {
     id: t.id,
     kind: t.kind,
+    scenario: t.scenario ?? null,
     status: t.status,
     delaySeconds: t.delaySeconds ?? null,
     requestedAt: iso(t.requestedAt),
@@ -95,7 +102,7 @@ export async function expireIfStale(store, uid, test, now = new Date()) {
  * @returns {Promise<object>} the updated test record
  */
 export async function dispatchTest({ store, push, uid, settings, test, device, now = new Date(), log = () => {} }) {
-  const copy = TEST_COPY[test.kind] || TEST_COPY.immediate;
+  const copy = TEST_COPY[test.kind === 'weather' ? `weather_${test.scenario}` : test.kind] || TEST_COPY.immediate;
   await store.updatePushTest(uid, test.id, { status: 'submitted', submittedAt: new Date() });
   const ctx = makeSendContext(store, push, log);
   ctx.now = now;
