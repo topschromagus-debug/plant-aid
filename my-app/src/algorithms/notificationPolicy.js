@@ -145,8 +145,12 @@ export function limitBurst(items) {
  *  'retry'  -> transient: try again on the next run
  *  'fail'   -> our request was wrong: do not retry
  */
-export function classifyFcmError(code) {
+export function classifyFcmError(code) { // name kept; also classifies Web Push status codes
   const c = String(code || '');
+  // Native Web Push (HTTP status from the browser's push service)
+  if (/^push\/(404|410|403|legacy)$/.test(c)) return 'remove'; // gone/expired, VAPID key mismatch, or an old FCM-era record
+  if (/^push\/(400|401|413)$/.test(c)) return 'fail';
+  if (/^push\/(429|5\d\d|network)$/.test(c)) return 'retry';
   if (/registration-token-not-registered|invalid-registration-token|UNREGISTERED/i.test(c)) return 'remove';
   if (/internal-error|server-unavailable|unavailable|quota-exceeded|message-rate-exceeded|too-many-requests|timeout/i.test(c)) return 'retry';
   if (/invalid-argument|payload-size/i.test(c)) return 'fail';

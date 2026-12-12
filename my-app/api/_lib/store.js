@@ -7,7 +7,8 @@
 
 import { createHash } from 'node:crypto';
 import { Timestamp, FieldValue } from 'firebase-admin/firestore';
-import { getAdminDb, getAdminMessaging } from './firebaseAdmin.js';
+import * as webpush from 'web-push';
+import { getAdminDb, AdminConfigError } from './firebaseAdmin.js';
 
 const docId = (s) => createHash('sha1').update(String(s)).digest('hex').slice(0, 28);
 const snapData = (d) => ({ id: d.id, ...d.data() });
@@ -211,20 +212,34 @@ export function createAdminStore(db = getAdminDb()) {
   };
 }
 
-/** FCM sender. Returns one result per token so callers can clean up dead tokens. */
-export function createFcmSender(messaging = getAdminMessaging()) {
+/**
+ * Native Web Push sender (web-push + VAPID). A device's `token` is its subscription endpoint; the encryption
+ * keys are read from the device record. Returns one result per token so callers can clean up dead devices.
+ * Result codes are `push/<http status>` (or `push/network`, `push/legacy`).
+ */
+export function createPushSender({ env = process.env, lib = webpush } = {}) {
+  const publicKey = (env.VAPID_PUBLIC_KEY || '').trim();
+  const privateKey = (env.VAPID_PRIVATE_KEY || '').trim();
+  if (!publicKey || !privateKey) throw new AdminConfigError('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not set');
+  const subject = (env.VAPID_SUBJECT || '').trim() || `https://${env.VERCEL_PROJECT_PRODUCTION_URL || 'plant-aid-sandy.vercel.app'}`;
+  const vapidDetails = { subject, publicKey, privateKey };
   return {
+    publicKey,
     /** @returns {Promise<Array<{token:string, ok:boolean, code?:string}>>} */
-    async send(tokens, { title, body, url, tag, kind, notificationId, silent, testId }) {
+    async send(tokens, { title, body, url, tag, kind, notificationId, silent, testId }, devices = []) {
       if (!tokens.length) return [];
-      const res = await messaging.sendEachForMulticast({
-        tokens,
-        // data-only: our service worker shows the notification, so it looks the same
-        // whether the page is open, in the background or closed.
-        data: { title, body, url: url || '/dashboard', tag: tag || notificationId || kind || 'plantaid', kind: kind || '', notificationId: notificationId || '', silent: silent ? '1' : '', testId: testId || '' },
-        webpush: { headers: { Urgency: 'high', TTL: '86400' } },
-      });
-      return res.responses.map((r, i) => ({ token: tokens[i], ok: r.success, code: r.error?.code }));
+      // data-only JSON: our service worker shows the notification, so it looks the same whether the page is open, in the background or closed.
+      const payload = JSON.stringify({ title, body, url: url || '/dashboard', tag: tag || notificationId || kind || 'plantaid', kind: kind || '', notificationId: notificationId || '', silent: silent ? '1' : '', testId: testId || '', ts: Date.now() });
+      return Promise.all(tokens.map(async (token) => {
+        const dev = devices.find((d) => d.token === token);
+        if (!dev?.keys?.p256dh || !dev?.keys?.auth) return { token, ok: false, code: 'push/legacy' }; // old FCM-era record: cannot be used
+        try {
+          await lib.sendNotification({ endpoint: token, keys: dev.keys }, payload, { vapidDetails, TTL: 86400, urgency: 'high', timeout: 10000 });
+          return { token, ok: true };
+        } catch (err) {
+          return { token, ok: false, code: err?.statusCode ? `push/${err.statusCode}` : 'push/network' };
+        }
+      }));
     },
   };
 }

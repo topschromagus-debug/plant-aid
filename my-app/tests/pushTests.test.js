@@ -9,8 +9,9 @@ import { allowedDelays, cooldownReason, COOLDOWN_MS } from '../api/_lib/pushTest
 import { describeUserAgent } from '../api/_lib/device.js';
 import { createFakeStore, createFakePush } from './helpers/fakeStore.js';
 
-const TOKEN = 'f'.repeat(30) + ':' + 'A'.repeat(120);
-const TOKEN_B = 'e'.repeat(30) + ':' + 'B'.repeat(120);
+const TOKEN = 'https://fcm.googleapis.com/fcm/send/' + 'f'.repeat(30) + ':' + 'A'.repeat(120);
+const SUB = (endpoint) => ({ endpoint, keys: { p256dh: 'B' + 'x'.repeat(86), auth: 'a'.repeat(22) } });
+const TOKEN_B = 'https://updates.push.services.mozilla.com/wpush/v2/' + 'e'.repeat(30) + 'B'.repeat(120);
 const realFetch = globalThis.fetch;
 let uidForToken = 'uid-1';
 
@@ -50,7 +51,7 @@ test('delayed test: scheduled first, sent by the server only when due, exactly o
   assert.deepEqual(fake.sent[0].tokens, [TOKEN]);
   assert.equal(fake.sent[0].message.title, 'PlantAid Background Notification Test');
   const id = r.json().test.id;
-  assert.equal((await store.getPushTest('uid-1', id)).status, 'accepted_by_fcm');
+  assert.equal((await store.getPushTest('uid-1', id)).status, 'accepted_by_push_service');
   // a duplicate execution cannot send it again
   assert.equal(await store.claimPushTest('uid-1', id), false);
 });
@@ -87,11 +88,11 @@ test('a scheduled test that never ran is reported as expired, not as a success',
 
 test('test results are honest: FCM errors are surfaced, dead tokens are removed, push preference is respected', async () => {
   const store = mk();
-  const bad = createFakePush(() => 'messaging/registration-token-not-registered');
+  const bad = createFakePush(() => 'push/410');
   const r = await call({ action: 'test', token: TOKEN }, { store, push: bad });
   assert.equal(r.json().ok, false);
   assert.equal(r.json().test.status, 'failed');
-  assert.equal(r.json().test.failedCode, 'messaging/registration-token-not-registered');
+  assert.equal(r.json().test.failedCode, 'push/410');
   assert.equal((await store.getDevices('uid-1')).length, 0, 'permanently invalid token is removed');
 
   const off = createFakeStore({ users: [{ uid: 'uid-1', settings: { pushNotifications: false } }], devices: { 'uid-1': [{ id: 'd1', token: TOKEN }] } });
@@ -102,7 +103,7 @@ test('test results are honest: FCM errors are surfaced, dead tokens are removed,
   assert.equal(fake.sent.length, 0);
 
   const flaky = mk();
-  const r3 = await call({ action: 'test', token: TOKEN }, { store: flaky, push: createFakePush(() => 'messaging/server-unavailable') });
+  const r3 = await call({ action: 'test', token: TOKEN }, { store: flaky, push: createFakePush(() => 'push/503') });
   assert.equal(r3.json().test.status, 'failed');
   const n = [...flaky.state.notifications.values()].find((x) => x.kind === 'test');
   assert.equal(n.pushStatus, 'failed', 'a failed test is never retried later by the scheduled sweep');
@@ -152,9 +153,9 @@ test('status reports real server state and never returns tokens', async () => {
 
 test('device records: one per token, several per account, metadata stored, unregister removes only that device', async () => {
   const store = createFakeStore({ users: [{ uid: 'uid-1', settings: {} }] });
-  await call({ action: 'register', token: TOKEN, platform: 'android' }, { store });
-  await call({ action: 'register', token: TOKEN, platform: 'android' }, { store }); // same device again
-  await call({ action: 'register', token: TOKEN_B, platform: 'web' }, { store });
+  await call({ action: 'register', subscription: SUB(TOKEN), platform: 'android' }, { store });
+  await call({ action: 'register', subscription: SUB(TOKEN), platform: 'android' }, { store }); // same device again
+  await call({ action: 'register', subscription: SUB(TOKEN_B), platform: 'web' }, { store });
   const list = await store.getDevices('uid-1');
   assert.equal(list.length, 2);
   assert.equal(list.find((d) => d.token === TOKEN).browser, 'Chrome');
@@ -167,8 +168,19 @@ test('device records: one per token, several per account, metadata stored, unreg
 test('helpers: cooldown window and user-agent description', () => {
   const now = new Date('2026-03-10T00:00:30Z');
   assert.equal(cooldownReason(null, now), null);
-  assert.equal(cooldownReason({ requestedAt: new Date(now - 5000), status: 'accepted_by_fcm' }, now).error, 'cooldown');
-  assert.equal(cooldownReason({ requestedAt: new Date(now - COOLDOWN_MS - 1), status: 'accepted_by_fcm' }, now), null);
+  assert.equal(cooldownReason({ requestedAt: new Date(now - 5000), status: 'accepted_by_push_service' }, now).error, 'cooldown');
+  assert.equal(cooldownReason({ requestedAt: new Date(now - COOLDOWN_MS - 1), status: 'accepted_by_push_service' }, now), null);
   assert.deepEqual(describeUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Version/17.0 Mobile Safari/604.1'), { browser: 'Safari', os: 'iOS' });
   assert.deepEqual(describeUserAgent('Mozilla/5.0 (Windows NT 10.0) Chrome/126 Safari/537 Edg/126'), { browser: 'Edge', os: 'Windows' });
+});
+
+test('config returns only the PUBLIC VAPID key; without keys it is a clear 503', async () => {
+  const store = mk();
+  const ok = await call({ action: 'config' }, { store, push: { publicKey: 'PUBLICKEY', send: async () => [] } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json().publicKey, 'PUBLICKEY');
+  assert.ok(!ok.text.includes('rivate'));
+  delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY;
+  const none = await call({ action: 'config' }, { store });
+  assert.equal(none.status, 503);
 });

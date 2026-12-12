@@ -4,7 +4,6 @@
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
 
 export class AdminConfigError extends Error {}
 
@@ -39,9 +38,4 @@ export function getAdminDb() {
   db = getFirestore();
   db.settings({ ignoreUndefinedProperties: true });
   return db;
-}
-
-export function getAdminMessaging() {
-  getAdminDb(); // ensures the app is initialised
-  return getMessaging();
 }

@@ -6,7 +6,7 @@
 //   3. per user: decide weather adjustments with the PURE rule engine,
 //      apply them atomically (adjustment history + notification + task update)
 //   4. announce due / overdue care tasks once per schedule
-//   5. dispatch FCM pushes, remove dead tokens, retry transient failures
+//   5. dispatch Web Push notifications, remove dead tokens, retry transient failures
 //
 // All business rules live in src/algorithms/*. This file only orchestrates.
 // Every write is idempotent (deterministic ids, create-if-absent, transactions),
@@ -100,10 +100,10 @@ async function dispatchPush(ctx, uid, settings, notif, opts = {}) {
   const attempts = (doc.pushAttempts || 0) + 1;
   let results;
   try {
-    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false, testId: opts.testId });
+    results = await push.send(devices.map((d) => d.token), { title: doc.title, body: doc.body, url: doc.url, kind: doc.kind, notificationId: id, tag: doc.tag, silent: settings?.notificationSoundEnabled === false, testId: opts.testId }, devices);
   } catch (err) {
     ctx.log('fcm send failed', err?.code || err?.message);
-    results = devices.map((d) => ({ token: d.token, ok: false, code: err?.code || 'messaging/server-unavailable' }));
+    results = devices.map((d) => ({ token: d.token, ok: false, code: err?.code || 'push/network' }));
   }
   ctx.lastFcmResults = results;
   let accepted = 0;
@@ -119,10 +119,10 @@ async function dispatchPush(ctx, uid, settings, notif, opts = {}) {
     } else if (action === 'retry') transient += 1;
   }
   let status;
-  if (accepted > 0) status = 'accepted_by_fcm'; // FCM took it; this is NOT proof the phone showed it
+  if (accepted > 0) status = 'accepted_by_push_service'; // the push service took it; this is NOT proof the phone showed it
   else if (transient > 0 && attempts < MAX_PUSH_ATTEMPTS) status = 'pending';
   else status = 'failed';
-  ctx.stats.push[status === 'accepted_by_fcm' ? 'accepted' : status === 'pending' ? 'retry' : 'failed'] += 1;
+  ctx.stats.push[status === 'accepted_by_push_service' ? 'accepted' : status === 'pending' ? 'retry' : 'failed'] += 1;
   await store.updateNotification(id, { pushStatus: status, pushAttempts: attempts, pushedAt: new Date(), pushAccepted: accepted, pushFailed: results.length - accepted });
   return status;
 }
@@ -275,7 +275,7 @@ async function retryPending(ctx) {
 /**
  * @param {object} deps
  * @param {object} deps.store           createAdminStore() or a fake
- * @param {{send:Function}} deps.push   createFcmSender() or a fake
+ * @param {{send:Function}} deps.push   createPushSender() or a fake
  * @param {Function} deps.fetchWeather  ({lat,lon,now}) => {current, forecastList, fetchedAt}
  */
 export function newStats() {

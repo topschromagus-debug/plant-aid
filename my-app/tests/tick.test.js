@@ -43,7 +43,7 @@ test('rain forecast: outdoor watering is moved, history + notification recorded,
   const notifs = [...t.store.state.notifications.values()];
   assert.equal(notifs.length, 1);
   assert.equal(notifs[0].kind, 'rain_expected');
-  assert.equal(notifs[0].pushStatus, 'accepted_by_fcm');
+  assert.equal(notifs[0].pushStatus, 'accepted_by_push_service');
   assert.equal(t.push.sent.length, 1);
   assert.deepEqual(t.push.sent[0].tokens, ['tokA', 'tokB']);
   assert.match(t.push.sent[0].message.body, /Oregano/);
@@ -140,7 +140,7 @@ test('dead tokens are removed; the live device still gets the push', async () =>
   const stats = await t.run(T0);
   assert.equal(stats.tokensRemoved, 1);
   assert.deepEqual(t.store.state.devices.u1.map((d) => d.token), ['tokA']);
-  assert.equal([...t.store.state.notifications.values()][0].pushStatus, 'accepted_by_fcm');
+  assert.equal([...t.store.state.notifications.values()][0].pushStatus, 'accepted_by_push_service');
 });
 
 test('transient FCM failure is retried on the next run (recovery), then gives up after 3 attempts', async () => {
@@ -153,7 +153,7 @@ test('transient FCM failure is retried on the next run (recovery), then gives up
   fail = false;
   const stats2 = await t.run(min(30));
   assert.equal(stats2.push.recovered, 1);
-  assert.equal(t.store.state.notifications.get(id).pushStatus, 'accepted_by_fcm');
+  assert.equal(t.store.state.notifications.get(id).pushStatus, 'accepted_by_push_service');
 
   const always = setup({ push: createFakePush(() => 'messaging/server-unavailable') });
   await always.run(T0); await always.run(min(30)); await always.run(min(60)); await always.run(min(90));

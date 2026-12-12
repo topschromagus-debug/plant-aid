@@ -160,7 +160,7 @@ Real-world accuracy (different plants, lighting, phones, backgrounds, motion blu
 - **Plant.id**: species identification, `is_plant`, its own health probabilities. Used through `/api/plantid`.
 - **Gemini**: care guides, leaf/stem condition description, located issues, growth-stage observation, tips. Used through `/api/gemini`. Output is validated by section 4 before use and is labelled as an AI suggestion in the UI.
 - **OpenWeatherMap**: weather data, through `/api/weather`.
-- **Firebase Cloud Messaging**: push delivery. FCM accepting a message is not proof that a phone displayed it.
+- **Native Web Push (`web-push` + VAPID)**: push delivery through the browser's own push service. The push service accepting a message is not proof that a phone displayed it.
 
 ## Scanner architecture: static guide + post-capture validation
 

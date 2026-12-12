@@ -11,7 +11,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { send, secret } from '../_lib/http.js';
 import { AdminConfigError } from '../_lib/firebaseAdmin.js';
-import { createAdminStore, createFcmSender } from '../_lib/store.js';
+import { createAdminStore, createPushSender } from '../_lib/store.js';
 import { runTick, fetchCellWeather } from '../_lib/tick.js';
 
 export function authorizedCron(header, expected) {
@@ -36,7 +36,7 @@ export default async function handler(req, res, deps = {}) {
 
   try {
     const store = deps.store || createAdminStore();
-    const push = deps.push || createFcmSender();
+    const push = deps.push || createPushSender();
     const fetchWeather = deps.fetchWeather || ((o) => fetchCellWeather({ ...o, apiKey }));
     const stats = await runTick({ store, push, fetchWeather, now: new Date(), log: (...a) => console.warn('[tick]', ...a) });
     return send(res, 200, { ok: true, stats });

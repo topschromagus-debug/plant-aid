@@ -143,21 +143,22 @@ test('weather proxy: provider failure is not cached and reports a clean error', 
 
 // ── push endpoint ────────────────────────────────────────────
 
-const TOKEN = 'f'.repeat(30) + ':' + 'A'.repeat(120);
-const TOKEN_B = 'e'.repeat(30) + ':' + 'B'.repeat(120);
+const TOKEN = 'https://fcm.googleapis.com/fcm/send/' + 'f'.repeat(30) + ':' + 'A'.repeat(120);
+const SUB = (endpoint) => ({ endpoint, keys: { p256dh: 'B' + 'x'.repeat(86), auth: 'a'.repeat(22) } });
+const TOKEN_B = 'https://updates.push.services.mozilla.com/wpush/v2/' + 'e'.repeat(30) + 'B'.repeat(120);
 
 test('push: registering a token is bound to the verified user; bad tokens and bad actions are rejected', async () => {
   const store = createFakeStore();
   const registered = [];
   store.registerDevice = async (uid, token) => { registered.push({ uid, token }); return 'dev1'; };
-  const r = await call(push, { body: { action: 'register', token: TOKEN, platform: 'web' }, deps: { store } });
+  const r = await call(push, { body: { action: 'register', subscription: SUB(TOKEN), platform: 'web' }, deps: { store } });
   assert.equal(r.status, 200);
   assert.deepEqual(registered, [{ uid: 'uid-1', token: TOKEN }]); // uid comes from the verified ID token, never from the body
-  assert.equal((await call(push, { body: { action: 'register', token: 'short' }, deps: { store } })).status, 400);
-  assert.equal((await call(push, { body: { action: 'register', token: TOKEN, uid: 'someone-else' }, deps: { store } })).status, 200);
+  assert.equal((await call(push, { body: { action: 'register', subscription: { endpoint: 'http://evil.example/x', keys: {} } }, deps: { store } })).status, 400);
+  assert.equal((await call(push, { body: { action: 'register', subscription: SUB(TOKEN), uid: 'someone-else' }, deps: { store } })).status, 200);
   assert.equal(registered[1].uid, 'uid-1');
   assert.equal((await call(push, { body: { action: 'hack' }, deps: { store } })).status, 400);
-  assert.equal((await call(push, { token: null, body: { action: 'register', token: TOKEN }, deps: { store } })).status, 401);
+  assert.equal((await call(push, { token: null, body: { action: 'register', subscription: SUB(TOKEN) }, deps: { store } })).status, 401);
 });
 
 test('push: immediate test goes only to the caller own registered device and reports what really happened; notify only for plants the user owns', async () => {
@@ -167,7 +168,7 @@ test('push: immediate test goes only to the caller own registered device and rep
   const t = await call(push, { body: { action: 'test', token: TOKEN }, deps: { store, push: fake } });
   assert.equal(t.status, 200);
   assert.equal(t.json().ok, true);
-  assert.equal(t.json().test.status, 'accepted_by_fcm');
+  assert.equal(t.json().test.status, 'accepted_by_push_service');
   assert.equal(fake.sent.length, 1);
   assert.deepEqual(fake.sent[0].tokens, [TOKEN]); // never the account's other devices
   assert.equal(fake.sent[0].message.title, 'PlantAid Test Notification'); // server-controlled copy

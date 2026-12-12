@@ -5,10 +5,10 @@
 // WHICH of its own registered devices to test and (for the delayed test) how long to wait.
 //
 // Delivery stages are recorded on users/{uid}/pushTests/{id} (written only by the server):
-//   requested -> scheduled (delayed only) -> submitted -> accepted_by_fcm | failed | skipped_pref
+//   requested -> scheduled (delayed only) -> submitted -> accepted_by_push_service | failed | skipped_pref
 //   + client-observed events: receivedAt (the app saw the message), openedAt (the user tapped it),
 //     confirmedAt / notReceivedAt (the user's own answer).
-// "accepted_by_fcm" only means Firebase took the message. It is NOT proof that the phone showed it.
+// "accepted_by_push_service" only means Firebase took the message. It is NOT proof that the phone showed it.
 
 import { createHash } from 'node:crypto';
 import { makeSendContext, makeNotification, dispatchPush } from './tick.js';
@@ -110,8 +110,8 @@ export async function dispatchTest({ store, push, uid, settings, test, device, n
   const code = (ctx.lastFcmResults || []).find((r) => !r.ok)?.code || null;
   // A test must never be retried later by the scheduled sweep (it would arrive stale, on every device).
   if (status === 'pending') await store.updateNotification(notif.id, { pushStatus: 'failed' });
-  const patch = status === 'accepted_by_fcm'
-    ? { status: 'accepted_by_fcm', acceptedAt: new Date() }
+  const patch = status === 'accepted_by_push_service'
+    ? { status: 'accepted_by_push_service', acceptedAt: new Date() }
     : { status: status === 'skipped_pref' ? 'skipped_pref' : 'failed', failedCode: code || status };
   await store.updatePushTest(uid, test.id, patch);
   return { ...test, ...patch };
