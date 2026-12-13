@@ -45,6 +45,17 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
   const isSunny   = weatherId >= 800;
   const humidity  = data.main?.humidity ?? 0;
 
+  // OpenWeatherMap's `data.name` is just the nearest station (e.g. a
+  // barangay like "Inicbulan"), so it must never override the place the
+  // user pinned. Callers that don't pass an override (dashboard card,
+  // garden strip, climate modal) fall back to the saved home location
+  // when the coordinates match it.
+  const home = getHomeLocation();
+  const matchesHome =
+    home && Math.abs(home.lat - lat) < 1e-6 && Math.abs(home.lon - lon) < 1e-6;
+  const cityName = nameOverride || (matchesHome ? home.name : '') || data.name || '';
+  const country  = countryOverride || (matchesHome ? home.country : '') || data.sys?.country || '';
+
   return {
     temp:        Math.round(data.main?.temp ?? 0),
     tempMax:     Math.round(data.main?.temp_max ?? data.main?.temp ?? 0),
@@ -53,8 +64,8 @@ export async function fetchWeather(lat, lon, nameOverride, countryOverride) {
     humidity,
     description: data.weather?.[0]?.description ?? '',
     icon:        data.weather?.[0]?.icon ?? '01d',
-    cityName:    nameOverride ?? data.name ?? '',
-    country:     countryOverride ?? data.sys?.country ?? '',
+    cityName,
+    country,
     lat,
     lon,
     wind:        Math.round(data.wind?.speed ?? 0),

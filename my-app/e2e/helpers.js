@@ -14,7 +14,7 @@ export async function seedUser(email = `t${Date.now()}@example.com`, password = 
     headers: { 'content-type': 'application/json', Authorization: 'Bearer owner' },
     body: JSON.stringify({ fields: { email: { stringValue: email }, name: { stringValue: name }, photoURL: { stringValue: '' } } }),
   });
-  return { email, password, uid: j.localId, name };
+  return { email, password, uid: j.localId, name, idToken: j.idToken };
 }
 
 export async function login(page, u) {

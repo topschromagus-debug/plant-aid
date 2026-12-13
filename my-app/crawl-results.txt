@@ -1,37 +1,32 @@
-== /dashboard @1280: 24 controls
-NOOP button[Today]
+== /dashboard @390: 24 controls
 NOOP button[Refresh weather]
-== /collection @1280: 23 controls
-== /plants @1280: 26 controls
+== /collection @390: 23 controls
+NOOP button[Collection]
+== /plants @390: 27 controls
 NOOP button[Plants]
 NOOP button[All Plants]
-== /journal @1280: 23 controls
-== /growth @1280: 35 controls
-NOOP button[w-[34px] h-[34px] rounded-lg border bord]
-== /reminders @1280: 23 controls
-NOOP button[w-[34px] h-[34px] rounded-lg border bord]
-== /task-management @1280: 35 controls
-NOOP button[Task]
+== /journal @390: 23 controls
+== /growth @390: 35 controls
+NOOP button[flex-1 flex flex-col items-center justif]
+== /reminders @390: 23 controls
+NOOP button[flex-1 flex flex-col items-center justif]
+== /task-management @390: 35 controls
+NOOP button[flex flex-col items-center justify-cente]
 NOOP button[All Tasks]
 NOOP button[Pending]
-== /diagnostic-scan @1280: 22 controls
-NOOP button[Diagnose]
+== /diagnostic-scan @390: 22 controls
 NOOP button[Leaf]
 NOOP button[Flower]
 NOOP button[Fruit]
 NOOP button[Bark]
 NOOP button[Auto]
-== /tips @1280: 32 controls
+== /tips @390: 32 controls
 NOOP button[Tips]
 NOOP button[w-11 h-11 rounded-full border border-[#c]
 NOOP button[All]
 NOOP button[All]
-== /history-logs @1280: 17 controls
-== /settings @1280: 27 controls
-== /profile @1280: 14 controls
-== /plants/cat0 @1280: 13 controls
-ERR after button[w-9 h-9 rounded-sm hover:bg-[#fbf8ff] fl]: PAGEERROR useLiveUserPlants is not defined
+== /history-logs @390: 17 controls
+== /settings @390: 27 controls
+== /profile @390: 14 controls
+== /plants/cat0 @390: 13 controls
 NOOP button[PROGRESS]
-== /dashboard @390: 24 controls
-NOOP button[Today]
-NOOP button[Refresh weather]
