@@ -68,6 +68,7 @@ const validDays = (n) => Number.isFinite(Number(n)) && Number(n) > 0 && Number(n
  * Recurring tasks store `recurrenceDays`, so completing one schedules the next.
  */
 export const PEST_CHECK_DAYS = 14; // routine leaf/pest inspection
+export const FOLLOW_UP_PHOTO_TASK_DAYS = 7; // weekly "take a follow-up photo" reminder (healthy plants)
 
 export function buildCareTasks({
   userId,
@@ -77,6 +78,7 @@ export function buildCareTasks({
   fertilizerFrequency,
   pests,
   anomalies, // problems found by the scan's health check ('None' if healthy)
+  followUpPhoto = false, // add the weekly follow-up photo reminder (only for plants with no known problem)
   now = new Date(),
 }) {
   const name = plantName || 'your plant';
@@ -147,6 +149,21 @@ export function buildCareTasks({
       reminderDate: atCareHour(addDays(now, 7)),
       recurrenceDays: null,
       note: 'Scan your plant again to see if it is getting better.',
+    });
+  }
+
+  // Healthy / no-problem plants: one weekly reminder to take a follow-up photo.
+  // Plants with a problem already get a one-time "Re-scan" task above. Only added
+  // next to real care tasks, so a plant with no care guide still gets no noise.
+  if (followUpPhoto && !problem && tasks.length > 0) {
+    tasks.push({
+      userId,
+      userPlantId,
+      title: `Take a follow-up photo of ${name}`,
+      type: 'CUSTOM',
+      reminderDate: atCareHour(addDays(now, FOLLOW_UP_PHOTO_TASK_DAYS)),
+      recurrenceDays: FOLLOW_UP_PHOTO_TASK_DAYS,
+      note: 'Scan your plant again to check that it is still healthy.',
     });
   }
 
@@ -276,6 +293,33 @@ export function dayCareAdvice(day) {
     return 'Windy day. Move small pots to a safe spot so they do not fall over.';
   }
   return 'Good weather for your plants. Just follow your usual watering tasks.';
+}
+
+const FOLLOW_UP_PHOTO_RE = /follow-up photo/i;
+const PROBLEM_TASK_RE = /^(Treat|Re-scan) /i;
+
+/**
+ * Existing garden plants that should get the weekly follow-up photo reminder.
+ * Strictly idempotent: a plant is skipped if it already has (or ever had) one,
+ * was flagged, has no real care tasks, or currently has a problem (it already
+ * has a "Re-scan" task). `excludeIds` = plants that were scheduled in this same run.
+ */
+export function plantsNeedingFollowUpPhoto(userPlants = [], reminders = [], excludeIds = []) {
+  const skip = new Set(excludeIds);
+  return userPlants.filter((p) => {
+    if (!p?.id || skip.has(p.id) || p.followUpPhotoScheduled) return false;
+    if (p.latestHealth?.state === 'VISIBLE_SYMPTOMS') return false;
+    const mine = reminders.filter((r) => r?.userPlantId === p.id);
+    if (mine.some((r) => FOLLOW_UP_PHOTO_RE.test(r.title || ''))) return false;
+    if (mine.some((r) => PROBLEM_TASK_RE.test(r.title || '') && !isReminderDone(r))) return false;
+    // only next to real, active care tasks (a plant with no care guide gets no noise)
+    return mine.some((r) => r.auto && !isReminderDone(r) && (r.type === 'WATER' || r.type === 'FERTILIZE'));
+  });
+}
+
+/** Treat + Re-scan tasks a follow-up scan still needs (none if the plant already has them pending). */
+export function problemFollowUpNeeded(reminders = [], userPlantId) {
+  return !reminders.some((r) => r?.userPlantId === userPlantId && PROBLEM_TASK_RE.test(r.title || '') && !isReminderDone(r));
 }
 
 /** Garden plants that still have no system-made care schedule. */

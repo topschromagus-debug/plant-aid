@@ -25,6 +25,8 @@ import { completeCareGuide } from './careGuideAI';
 import {
   buildCareTasks,
   plantsNeedingSchedule,
+  plantsNeedingFollowUpPhoto,
+  problemFollowUpNeeded,
   needsCareGuide,
   nextOccurrenceDate,
   wateringTasksToPostpone,
@@ -79,6 +81,7 @@ export async function createCareSchedule({
   try {
     const tasks = buildCareTasks({
       userId, userPlantId, plantName, wateringFrequency, fertilizerFrequency, pests, healthStatus, anomalies,
+      followUpPhoto: true,
     });
     for (const task of tasks) {
       await createDocOnlineFirst(userId, 'reminders', toPayload(task));
@@ -205,9 +208,53 @@ export async function ensureCareSchedules(userId) {
       });
       if (made > 0) count += 1;
     }
+    await ensureFollowUpPhotoTasks(userId, plants, reminders, todo.map((p) => p.id));
     return count;
   } catch (err) {
     console.warn('[careSchedule] ensureCareSchedules failed:', err?.message ?? err);
+    return 0;
+  }
+}
+
+/**
+ * Plants added before the follow-up photo reminder existed get it once.
+ * Safe to run on every Today page load: see plantsNeedingFollowUpPhoto.
+ * @returns {Promise<number>} number of reminders created
+ */
+export async function ensureFollowUpPhotoTasks(userId, plants, reminders, excludeIds = []) {
+  let made = 0;
+  try {
+    for (const up of plantsNeedingFollowUpPhoto(plants, reminders, excludeIds)) {
+      const name = up.nickname || up.commonName || 'your plant';
+      const tasks = buildCareTasks({ userId, userPlantId: up.id, plantName: name, wateringFrequency: 1, followUpPhoto: true });
+      const follow = tasks.find((t) => /follow-up photo/i.test(t.title));
+      if (!follow) continue;
+      await createDocOnlineFirst(userId, 'reminders', toPayload(follow));
+      await updateDocOnlineFirst(userId, 'userPlants', up.id, { followUpPhotoScheduled: true });
+      made += 1;
+    }
+  } catch (err) {
+    console.warn('[careSchedule] follow-up photo reminders failed:', err?.message ?? err);
+  }
+  return made;
+}
+
+/**
+ * A follow-up scan found visible problems: add the treatment + re-scan tasks,
+ * once. Nothing is added when the plant already has them pending, so repeated
+ * scans or reloads cannot stack duplicates.
+ * @returns {Promise<number>} tasks created
+ */
+export async function scheduleProblemFollowUp({ userId, userPlantId, plantName, anomalies }) {
+  if (!userId || !userPlantId || !anomalies || anomalies === 'None') return 0;
+  try {
+    const all = await fetchUserReminders(userId);
+    if (!problemFollowUpNeeded(all, userPlantId)) return 0;
+    const tasks = buildCareTasks({ userId, userPlantId, plantName, anomalies });
+    for (const t of tasks) await createDocOnlineFirst(userId, 'reminders', toPayload(t));
+    return tasks.length;
+  } catch (err) {
+    console.warn('[careSchedule] problem follow-up failed:', err?.message ?? err);
     return 0;
   }
 }

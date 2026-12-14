@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, } from 'react';
 import { MdSearch, MdClose,} from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
+import ScrollRow from '../../../components/ScrollRow';
 import { fetchAllTips, } from '../services/PlantTip';
 import {CATEGORY_ICONS,GRID_CATEGORIES} from '../constant/tip'
 import {GridTipCard,GridSkeletonCard} from './index'
@@ -84,12 +85,15 @@ export default function AllTipsGrid({ onDeepDive }) {
       </div>
 
       {/* Category filter pills */}
-      <div className="flex gap-2 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden mb-5">
+      <div className="mb-5">
+      <ScrollRow className="gap-2" label="Tip categories" activeKey={activeCategory}>
         {GRID_CATEGORIES.map((cat) => {
           const CatIcon = CATEGORY_ICONS[cat];
           return (
             <button
               key={cat}
+              type="button"
+              aria-pressed={activeCategory === cat}
               onClick={() => setActiveCategory(cat)}
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap border transition-all duration-200 ${
                 activeCategory === cat
@@ -102,6 +106,7 @@ export default function AllTipsGrid({ onDeepDive }) {
             </button>
           );
         })}
+      </ScrollRow>
       </div>
 
       {/* Results count */}

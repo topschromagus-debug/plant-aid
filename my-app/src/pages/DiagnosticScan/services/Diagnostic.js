@@ -27,6 +27,7 @@ import {
 
 
 import { checkPlantCondition } from '../../../service/leafCheck';
+import { reconcileHealthState } from '../../../service/plantProblems';
 import { friendlyPlantIdError } from '../../../service/geminiModels';
 
 // When Plant.id says the key has no credits left, skip it for the rest of
@@ -397,6 +398,10 @@ export async function runScanPipeline(userId, imageFileOrFiles, options = {}) {
   const primary = analyses[0];
   result = {
     ...result,
+    // A "looks healthy" verdict is withheld when the photo quality failed or another check disagrees.
+    condition: reconcileHealthState(result.condition, {
+      imageQuality: primary.summary, diseases: result.diseases, isHealthy: result.healthAssessed ? result.isHealthy : null,
+    }) ?? result.condition,
     imageQuality: primary.summary,
     discoloration: primary.discoloration
       ? {

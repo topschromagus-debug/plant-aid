@@ -35,6 +35,7 @@ export default function ScanTips({ plantName, scientificName = '', condition = n
         userPlantId={userPlantId}
         detectedIds={condition?.problemIds ?? []}
         photoCondition={condition}
+        fromScan
       />
     </div>
   );

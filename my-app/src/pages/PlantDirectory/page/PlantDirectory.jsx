@@ -1,3 +1,4 @@
+import ScrollRow from '../../../components/ScrollRow';
 import{ useState, useDeferredValue, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
@@ -195,12 +196,14 @@ export default function PlantDirectory() {
           </div>
 
           {/* Category pills */}
-          <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
+          <ScrollRow className="gap-2" label="Plant categories" activeKey={activeCategory}>
             {(availableCategories.length > 1 ? availableCategories : CATEGORIES).map((cat) => {
               const isActive = activeCategory === cat;
               return (
                 <button
                   key={cat}
+                  type="button"
+                  aria-pressed={isActive}
                   onClick={() => { setActiveCategory(cat); setCurrentPage(1); }}
                   className={`px-4 py-2 rounded-xl text-sm transition-all whitespace-nowrap font-medium ${
                     isActive
@@ -212,7 +215,7 @@ export default function PlantDirectory() {
                 </button>
               );
             })}
-          </div>
+          </ScrollRow>
 
           {/* Results count */}
  

@@ -25,6 +25,7 @@ import {
 
 import {TABS} from '../constant/detail'
 import PlantProblemPanel from '../../TipSlider/components/PlantProblemPanel';
+import { currentWeatherNote } from '../../../service/preventiveCare';
 import PlantStatusStrip from '../components/PlantStatusStrip';
 import ScanProgress from '../components/ScanProgress';
 
@@ -277,6 +278,9 @@ const hasValidImg = displayImg && !imgError;
               plant={{ ...(masterPlant ?? {}), name: masterPlant?.name || displayName }}
               userId={userId}
               userPlantId={userPlantId}
+              latestHealth={userPlant.latestHealth ?? null}
+              weatherNote={currentWeatherNote(reminders)}
+              sheltered={userPlant.placement === 'indoor' || userPlant.rainExposure === 'sheltered'}
             />
           )}
         </div>

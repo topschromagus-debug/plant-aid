@@ -1,3 +1,4 @@
+import ScrollRow from '../../../components/ScrollRow';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Auth/Service/AuthContext';
@@ -261,14 +262,14 @@ export default function GrowthJourney() {
 
               {/* Stats row */}
               {selectedPlant && (
-                <div className="mb-6 flex gap-2 overflow-x-auto [scrollbar-width:none] pb-1">
+                <div className="mb-6"><ScrollRow className="gap-2" label="Growth statistics">
                   <StatChip icon={<MdCalendarToday />} label="Days Growing"  value={days} />
                   <StatChip icon={<MdEco />}           label="Stage"         value={`${currentStageIdx + 1}/${GROWTH_STAGES.length}`} />
                   <StatChip icon={<MdSpa />}           label="Log Entries"   value={stageLogs.length} />
                   {masterPlant?.growthDays > 0 && (
                     <StatChip icon={<MdScience />}     label="Expected Days" value={masterPlant.growthDays} />
                   )}
-                </div>
+                </ScrollRow></div>
               )}
 
               <ErrorBanner message={detailError} />

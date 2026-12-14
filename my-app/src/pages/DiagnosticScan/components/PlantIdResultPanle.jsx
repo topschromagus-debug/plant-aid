@@ -1,3 +1,4 @@
+import ScrollRow from '../../../components/ScrollRow';
 import  { useState, useEffect } from 'react';
 
 import {
@@ -89,14 +90,14 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+      <ScrollRow className="gap-2" role="tablist" label="Result sections" activeKey={activeTab}>
         {[
           { key: 'identification', label: 'Identification',    icon: MdLocalFlorist },
           { key: 'health',         label: 'Health Assessment', icon: MdBiotech       },
           { key: 'tips',           label: 'Problems & Tips',   icon: MdLocalFlorist  },
           { key: 'analysis',       label: 'AI Analysis',   icon: MdAutoAwesome   },
         ].map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveTab(key)}
+          <button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               activeTab === key ? 'bg-black text-white' : 'bg-white text-[#47464a] border border-[#c8c5ca]/60 hover:border-[#1b6b51]/40'
             }`}>
@@ -110,7 +111,7 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
           className="ml-auto flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-white text-[#47464a] border border-[#c8c5ca]/60 hover:border-[#1b6b51]/40 whitespace-nowrap">
           <MdRefresh className="text-base" /> Scan Again
         </button>
-      </div>
+      </ScrollRow>
 
       {/* Identification tab */}
       {activeTab === 'identification' && (
@@ -244,6 +245,7 @@ export default function PlantIdResultPanel({ result, preview, onRetry, analysis,
             plant={{ ...(catalogPlant ?? {}), name: videoPlant, scientificName: topMatch?.name || '' }}
             detectedIds={result.condition?.problemIds ?? []}
             photoCondition={result.condition ?? null}
+            fromScan
           />
         </div>
       )}

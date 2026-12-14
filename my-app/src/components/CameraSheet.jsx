@@ -24,6 +24,7 @@ import { useScanCache } from '../pages/DiagnosticScan/hooks/useScanCache';
 import { runAnalysisPipeline } from '../pages/DiagnosticScan/services/PlantAnalysis';
 import { saveScanToCollection } from '../service/autoSave';
 import { applyScanGrowthObservation } from '../service/growthAuto';
+import { recordLatestHealth } from '../service/healthRecord';
 import { ScanSuccessModal } from '../pages/DiagnosticScan/components/index';
 import ScanTips from './ScanTips';
 import QualityReport from '../scan/QualityReport';
@@ -138,6 +139,7 @@ export default function CameraSheet({ onClose, entry = 'camera' }) {
           const saved = await saveScanToCollection({ userId, scanId, plantData: savePlantData, analysis, files: valid });
           if (['saved', 'exists', 'followup'].includes(saved.status)) {
             setSavedUserPlantId(saved.userPlantId);
+            recordLatestHealth({ userId, userPlantId: saved.userPlantId, condition: scanResult.condition, scanId });
             applyScanGrowthObservation({
               userId, userPlantId: saved.userPlantId, scanId,
               observation: scanResult.condition?.findings?.growth ?? null, quality: scanResult.imageQuality ?? null,

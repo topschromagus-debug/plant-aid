@@ -43,7 +43,11 @@ export function careGuideLine(plant = {}) {
 }
 
 // ── Categories ───────────────────────────────────────────────
+export const HEALTHY_CATEGORY_ID = 'healthy';
+
 export const PROBLEM_CATEGORIES = [
+  // Not a symptom: it opens the "Keep it healthy" preventive care instead.
+  { id: HEALTHY_CATEGORY_ID, label: 'Looks healthy', tagalog: 'Walang problema' },
   { id: 'color',  label: 'Leaf color',               tagalog: 'Kulay ng dahon' },
   { id: 'damage', label: 'Leaf damage',              tagalog: 'Sira sa dahon' },
   { id: 'wilt',   label: 'Drooping / wilting',       tagalog: 'Nalalanta' },
@@ -580,8 +584,23 @@ export const URGENT_STEPS = [
 
 const pick = (v, allowed, fallback) => (allowed.includes(String(v || '').toLowerCase()) ? String(v).toLowerCase() : fallback);
 
+// ── Health assessment states ─────────────────────────────────
+// What the photo check concluded. "Healthy" is only ever concluded from
+// positive evidence: the AI had to answer every visible-condition field with a
+// valid "nothing wrong" code. A missing, empty or unparsable answer is never
+// healthy.
+export const HEALTH_STATES = Object.freeze({
+  HEALTHY_APPEARANCE: 'HEALTHY_APPEARANCE', // visible parts look fine in this photo
+  VISIBLE_SYMPTOMS:   'VISIBLE_SYMPTOMS',   // one or more visible problems
+  INCONCLUSIVE:       'INCONCLUSIVE',       // could not be judged reliably from this photo
+  NOT_ASSESSED:       'NOT_ASSESSED',       // check not run, failed, or no usable answer
+});
+
+const isCode = (v, list) => list.includes(String(v ?? '').toLowerCase());
+
 /** Clean the AI's visual check into a safe, predictable shape. */
 export function normalizeConditionCheck(raw = {}) {
+  raw = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const leafColor  = pick(raw.leafColor, CONDITION_CODES.leafColor, 'normal');
   const leafDamage = pick(raw.leafDamage, CONDITION_CODES.leafDamage, 'none');
   const wilting    = pick(raw.wilting, CONDITION_CODES.wilting, 'none');
@@ -605,15 +624,76 @@ export function normalizeConditionCheck(raw = {}) {
     : [];
   const summary = typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 300) : '';
 
+  const validProblemIds = problemIds.filter((id) => PROBLEMS.some((p) => p.id === id));
+
+  // Which fields did the AI actually answer (with a valid code)?
+  const answered = {
+    overall:    isCode(raw.overall, Object.keys(OVERALL_LEVELS)),
+    leafColor:  isCode(raw.leafColor, CONDITION_CODES.leafColor),
+    leafDamage: isCode(raw.leafDamage, CONDITION_CODES.leafDamage),
+    wilting:    isCode(raw.wilting, CONDITION_CODES.wilting),
+  };
+  const answeredCount = Object.values(answered).filter(Boolean).length + (Array.isArray(raw.pests) ? 1 : 0);
+
+  let assessmentState;
+  if (validProblemIds.length > 0 || (answered.overall && overall !== 'healthy')) {
+    assessmentState = HEALTH_STATES.VISIBLE_SYMPTOMS;
+  } else if (answeredCount === 0) {
+    assessmentState = HEALTH_STATES.NOT_ASSESSED; // empty / unusable answer
+  } else if (raw.assessable === false) {
+    assessmentState = HEALTH_STATES.INCONCLUSIVE; // AI says the photo is too unclear
+  } else if (answered.overall && overall === 'healthy' && answered.leafColor && answered.leafDamage && answered.wilting) {
+    assessmentState = HEALTH_STATES.HEALTHY_APPEARANCE;
+  } else {
+    assessmentState = HEALTH_STATES.INCONCLUSIVE; // partial answer: not enough to call it healthy
+  }
+
   return {
     checked: true,
+    assessmentState,
     overall,
     label: OVERALL_LEVELS[overall].label,
     tone: OVERALL_LEVELS[overall].tone,
     summary,
     observations,
     leafColor, leafDamage, wilting, stem, pests,
-    problemIds: problemIds.filter((id) => PROBLEMS.some((p) => p.id === id)),
+    problemIds: validProblemIds,
+  };
+}
+
+/**
+ * The health state of a photo-check result. Works on old saved results too:
+ * a result saved before states existed is only trusted when it listed
+ * problems; otherwise it stays NOT_ASSESSED (it cannot be told apart from a
+ * default "normal" fill), never "healthy".
+ */
+export function getHealthState(condition) {
+  if (!condition || typeof condition !== 'object') return HEALTH_STATES.NOT_ASSESSED;
+  if (Object.values(HEALTH_STATES).includes(condition.assessmentState)) return condition.assessmentState;
+  return Array.isArray(condition.problemIds) && condition.problemIds.length
+    ? HEALTH_STATES.VISIBLE_SYMPTOMS
+    : HEALTH_STATES.NOT_ASSESSED;
+}
+
+/**
+ * Cross-check a "looks healthy" result against the other evidence of the same
+ * scan. A healthy appearance is downgraded to INCONCLUSIVE (never upgraded) when:
+ *  - the image-quality check failed (blurry, too dark, too small …), or
+ *  - the other health check (Plant.id / Gemini health block) listed conditions
+ *    or said the plant is not healthy.
+ * @param {object|null} condition
+ * @param {{ imageQuality?: {status?:string, failed?:string[]}|null, diseases?: any[], isHealthy?: boolean|null }} ctx
+ */
+export function reconcileHealthState(condition, ctx = {}) {
+  if (!condition || getHealthState(condition) !== HEALTH_STATES.HEALTHY_APPEARANCE) return condition;
+  const q = ctx.imageQuality;
+  const poorImage = q && (q.status === 'failed' || (Array.isArray(q.failed) && q.failed.length > 0));
+  const conflicting = (Array.isArray(ctx.diseases) && ctx.diseases.length > 0) || ctx.isHealthy === false;
+  if (!poorImage && !conflicting) return condition;
+  return {
+    ...condition,
+    assessmentState: HEALTH_STATES.INCONCLUSIVE,
+    assessmentNote: poorImage ? 'image-quality' : 'conflicting-checks',
   };
 }
 

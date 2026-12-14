@@ -59,6 +59,7 @@ Return STRICT JSON only. No markdown, no code fences, no text outside the JSON.
     "leafColor": "normal",
     "leafDamage": "none",
     "wilting": "none",
+    "assessable": true,
     "stem": "normal",
     "pests": [],
     "observations": [],
@@ -85,6 +86,7 @@ Field rules:
     - "leafColor": one of ${CONDITION_CODES.leafColor.join(' | ')} (yellow-lower = only old/lower leaves yellow; yellow-all = many leaves yellow incl. new ones)
     - "leafDamage": one of ${CONDITION_CODES.leafDamage.join(' | ')} (dry-crispy = dry, brittle, papery leaves)
     - "wilting": none | wilting
+    - "assessable": true, or false when the photo is too blurry/dark/far to judge the leaves (then do NOT answer "healthy")
     - "stem": one of ${CONDITION_CODES.stem.join(' | ')}
     - "pests": zero or more of ${CONDITION_CODES.pests.join(', ')}
     - "observations": up to 4 short simple phrases, e.g. "lower leaves are yellow"

@@ -20,6 +20,7 @@ Return ONLY valid JSON with these keys (plus "issues" and "growth" described bel
   "leafColor": "${CONDITION_CODES.leafColor.join(' | ')}",
   "leafDamage": "${CONDITION_CODES.leafDamage.join(' | ')}",
   "wilting": "none | wilting",
+  "assessable": true or false (false when the photo is too blurry, dark, far away, or does not clearly show the leaves),
   "stem": "${CONDITION_CODES.stem.join(' | ')}",
   "pests": [zero or more of: ${CONDITION_CODES.pests.join(', ')}],
   "observations": ["up to 4 short, simple phrases of what you see, e.g. 'lower leaves are yellow'"],
@@ -29,6 +30,7 @@ Return ONLY valid JSON with these keys (plus "issues" and "growth" described bel
 Guide:
 - leafColor: yellow-lower = only older/lower leaves yellow; yellow-all = many leaves yellow including new ones; brown-tips = brown dry tips or edges; pale = faded light green; dark-mushy = black or translucent soft leaves.
 - leafDamage: dry-crispy = dry, brittle, papery leaves; holes = chewed holes; spots = brown/black spots; sunburn = bleached or scorched patches; curling = curled or cupped leaves.
+- assessable: set false instead of guessing when you cannot see the leaves well enough. Never answer "healthy" for a photo you cannot judge.
 - overall: dying = most leaves dead, dry, black, or collapsed, or the stem is rotting; serious = many leaves affected; mild = a few leaves affected; healthy = no visible problem.
 
 ${FINDINGS_PROMPT}`;

@@ -14,6 +14,8 @@ import {
 } from '../services/PlantAnalysis';
 import { saveScanToCollection } from '../../../service/autoSave';
 import { applyScanGrowthObservation } from '../../../service/growthAuto';
+import { recordLatestHealth } from '../../../service/healthRecord';
+import { scheduleProblemFollowUp } from '../../../service/careSchedule';
 
 import {  ScanSuccessModal } from '../components/index';
 import { MdErrorOutline, MdBiotech, MdHistory } from 'react-icons/md';
@@ -202,6 +204,10 @@ export default function DiagnosticScan() {
         const saved = await saveScanToCollection({ userId, scanId: newScanId, plantData: plantForSave, analysis: geminiForSave, files, followUpPlantId });
         if (['saved', 'exists', 'followup'].includes(saved.status)) {
           setSavedUserPlantId(saved.userPlantId);
+          recordLatestHealth({ userId, userPlantId: saved.userPlantId, condition: result.condition, scanId: newScanId });
+          if (saved.status === 'followup' && plantForSave.anomalies !== 'None') {
+            scheduleProblemFollowUp({ userId, userPlantId: saved.userPlantId, plantName: plantForSave.commonName, anomalies: plantForSave.anomalies });
+          }
           // Evidence-based growth stage from what this photo shows (never from elapsed time).
           applyScanGrowthObservation({
             userId, userPlantId: saved.userPlantId, scanId: newScanId,

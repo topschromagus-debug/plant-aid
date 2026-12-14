@@ -170,7 +170,9 @@ test('symptom tips are tailored to each plant', async () => {
   const basil = { name: 'Basil', category: 'Herbal', sunlight: 'direct', wateringFrequency: 3, pests: ['aphids', 'spider mites'], diseases: ['downy mildew'] };
 
   // every category has symptoms and every symptom produces advice for any plant
-  for (const c of m.PROBLEM_CATEGORIES) assert.ok(m.problemsByCategory(c.id).length >= 3, c.id);
+  // "Looks healthy" is not a symptom category: it has no symptoms, it opens preventive care.
+  for (const c of m.PROBLEM_CATEGORIES.filter((x) => x.id !== 'healthy')) assert.ok(m.problemsByCategory(c.id).length >= 3, c.id);
+  assert.equal(m.problemsByCategory('healthy').length, 0);
   for (const p of m.PROBLEMS) {
     const a = m.getProblemAdvice(p.id, {});
     assert.ok(a.causes.length && a.steps.length && a.prevent, p.id);

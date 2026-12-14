@@ -19,6 +19,7 @@ import { incrementTipViews } from '../services/PlantTip';
 import { AllTipsGrid, DeepDiveModal } from '../components/index';
 import PlantProblemPanel from '../components/PlantProblemPanel';
 import PlantThumb from '../../../components/PlantThumb';
+import ScrollRow from '../../../components/ScrollRow';
 
 const CATEGORIES = ['All', 'My Garden', 'Flowering', 'Foliage', 'Herbal', 'Ornamental', 'Succulents', 'Other'];
 
@@ -143,10 +144,13 @@ export default function PlantTips() {
           />
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] mb-2">
+        <div className="mb-2">
+        <ScrollRow className="gap-2" label="Plant categories" activeKey={category}>
           {CATEGORIES.map((c) => (
             <button
               key={c}
+              type="button"
+              aria-pressed={category === c}
               onClick={() => setCategory(c)}
               className={`whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold ${
                 category === c ? 'bg-black text-white border-black' : 'bg-white text-[#47464a] border-[#c8c5ca]/60 hover:border-[#1b6b51]/40'
@@ -155,6 +159,7 @@ export default function PlantTips() {
               {c}
             </button>
           ))}
+        </ScrollRow>
         </div>
 
         <p className="mb-4 text-sm text-zinc-500">{filtered.length} plant{filtered.length === 1 ? '' : 's'}</p>

@@ -1,15 +1,18 @@
 
 import { MdFilterList,} from 'react-icons/md';
+import ScrollRow from '../../../components/ScrollRow';
 import {FILTERS} from '../constant/history'
 
 
 export default function FilterBar({ active, onChange }) {
   return (
-    <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+    <div className="mb-6"><ScrollRow className="gap-2" label="History filters" activeKey={active}>
       <MdFilterList className="text-[#47464a] text-lg flex-shrink-0" />
       {FILTERS.map((f) => (
         <button
           key={f}
+          type="button"
+          aria-pressed={active === f}
           onClick={() => onChange(f)}
           className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
             active === f
@@ -20,6 +23,6 @@ export default function FilterBar({ active, onChange }) {
           {f}
         </button>
       ))}
-    </div>
+    </ScrollRow></div>
   );
 }
