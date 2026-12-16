@@ -139,6 +139,11 @@ export default function Register() {
       setLocalError('All fields are required. Please complete the form.');
       return;
     }
+    // Lenient format check (browser-grade): something@domain.tld, no spaces.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setLocalError('Please enter a valid email address.');
+      return;
+    }
     if (password !== confirmPassword) {
       setLocalError('Passwords do not match. Please check again.');
       return;
@@ -159,8 +164,14 @@ export default function Register() {
       const sent = await sendVerificationCode(email.trim(), fullName.trim());
       setPendingVerify(sent);
     } catch (err) {
-      console.error('EmailJS error:', err);
-      setLocalError('We could not send the verification email. Check the address and try again.');
+      console.error('EmailJS error:', err?.status, err?.text || err);
+      // Only blame the address when EmailJS actually says the recipient is bad.
+      const text = String(err?.text || '').toLowerCase();
+      if (err?.status === 422 || text.includes('recipient')) {
+        setLocalError('That email address was rejected. Please double-check it and try again.');
+      } else {
+        setLocalError('We could not send the verification email right now. Please try again in a moment.');
+      }
     } finally {
       setIsProcessing(false);
     }
