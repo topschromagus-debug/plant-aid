@@ -5,7 +5,7 @@ import { sendOtpEmail } from '../../../../service/emailClient';
 import { useAuth } from '../../Service/AuthContext';
 import ResetConfirm from '../../ResetConfirm/page/ResetConfirm';
 
-// The code is emailed through our own /api/email function (Resend, server-side).
+// The code is emailed through our own /api/email function (Brevo, server-side).
 
 // ─── Generate a random 6-digit OTP ──────────────────────────
 function generateOTP() {

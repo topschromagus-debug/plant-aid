@@ -1,9 +1,9 @@
-// Transactional email via Resend + the app's email templates.
-// Server-only: RESEND_API_KEY must never reach the browser. Templates are plain
-// code, so only RESEND_API_KEY and EMAIL_FROM need configuring.
+// Transactional email via Brevo (REST API) + the app's email templates.
+// Server-only: BREVO_API_KEY must never reach the browser. Templates are plain
+// code (no Brevo dashboard templates), so only the API key and a verified
+// sender address need configuring.
 
-import { Resend } from 'resend';
-
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const SEND_TIMEOUT_MS = 15_000;
 
 export class EmailError extends Error {
@@ -22,20 +22,6 @@ export function isValidEmail(value) {
   return typeof value === 'string' && value.length <= 254 && EMAIL_RE.test(value);
 }
 
-/**
- * Parses EMAIL_FROM: either "Name <addr@domain.com>" or a bare address.
- * @returns {{ from: string, address: string }|null} null when it is not a usable sender
- */
-export function parseSender(raw) {
-  const v = String(raw ?? '').trim();
-  const m = v.match(/^([^<>\r\n]*)<([^<>\s]+)>$/);
-  if (m) {
-    const name = m[1].replace(/"/g, '').trim();
-    return isValidEmail(m[2]) ? { from: name ? `${name} <${m[2]}>` : m[2], address: m[2] } : null;
-  }
-  return isValidEmail(v) ? { from: v, address: v } : null;
-}
-
 /** Escape text before it goes into HTML (all user-supplied values pass through this). */
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,55 +32,57 @@ export function oneLine(value, max = 200) {
   return String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 }
 
-// One client per key, created on first send (not at import) so a missing key can
-// never crash the app at startup.
-let cached = { key: null, client: null };
-function getClient(apiKey) {
-  if (cached.key !== apiKey) cached = { key: apiKey, client: new Resend(apiKey) };
-  return cached.client;
+/** Display names go through here before they reach a header: letters, digits and basic punctuation only. */
+export function safeName(value, max = 80) {
+  return oneLine(value, max).replace(/[^\p{L}\p{N} .'’-]/gu, '').trim();
 }
 
-function classify(error) {
-  const status = Number(error?.statusCode) || 0;
-  const name = String(error?.name || '');
-  const msg = String(error?.message || '');
-  if (status === 429 || /quota|rate_limit/.test(name)) return 'quota';
-  if (/api_key|invalid_from|restricted/.test(name) || status === 401 || status === 403) return 'provider_auth';
-  if (status === 422 && /\bto\b|recipient/i.test(msg)) return 'invalid_recipient';
+/** Map a Brevo error response to the kinds the app already handles. */
+export function classifyBrevo(status, detail) {
+  if (status === 402 || status === 429) return 'quota';
+  // 401 bad key, 403 account not activated / IP blocked
+  if (status === 401 || status === 403) return 'provider_auth';
+  if (status === 400) {
+    if (/sender/i.test(detail)) return 'provider_auth'; // unverified / invalid sender is a server config problem
+    if (/\bto\b|recipient|email/i.test(detail)) return 'invalid_recipient';
+  }
   return 'unavailable';
 }
 
 /**
- * Send one transactional email through Resend. Awaited; resolves on success.
+ * Send one transactional email through Brevo. Awaited; resolves on success.
+ * @param {{ apiKey: string, sender: {email: string, name: string}, to: string, toName?: string,
+ *           subject: string, html: string, text: string, replyTo?: string }} mail
+ * @param {{ fetchImpl?: typeof fetch }} [deps] injected for tests
  * @throws {EmailError} with a normalised kind (the raw provider text is kept in .detail, server-side only)
  */
-export async function sendEmail({ apiKey, from, to, toName, subject, html, text, replyTo }, client) {
-  const resend = client || getClient(apiKey);
-  const cleanName = toName ? oneLine(toName, 80).replace(/[^\p{L}\p{N} .'’-]/gu, '').trim() : '';
-  const recipient = cleanName ? `${cleanName} <${to}>` : to;
+export async function sendEmail({ apiKey, sender, to, toName, subject, html, text, replyTo }, deps = {}) {
+  const name = toName ? safeName(toName) : '';
+  const payload = {
+    sender,
+    to: [name ? { email: to, name } : { email: to }],
+    subject: oneLine(subject, 200),
+    htmlContent: html,
+    textContent: text,
+    ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+  };
 
-  let result;
-  let timer;
+  let res;
   try {
-    result = await Promise.race([
-      resend.emails.send({
-        from,
-        to: [recipient],
-        subject: oneLine(subject, 200),
-        html,
-        text,
-        ...(replyTo ? { replyTo } : {}),
-      }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), SEND_TIMEOUT_MS); }),
-    ]);
+    res = await (deps.fetchImpl || fetch)(BREVO_URL, {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
   } catch {
     throw new EmailError('unavailable', 0);
-  } finally {
-    clearTimeout(timer);
   }
+  if (res.ok) return;
 
-  const { error } = result || {};
-  if (error) throw new EmailError(classify(error), Number(error.statusCode) || 0, `${error.name}: ${error.message}`);
+  let detail = '';
+  try { detail = await res.text(); } catch { /* ignore */ }
+  throw new EmailError(classifyBrevo(res.status, detail), res.status, detail);
 }
 
 // ── Templates ───────────────────────────────────────────────────────────────

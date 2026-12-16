@@ -1,11 +1,11 @@
-// Client for PlantAid's /api/email function (Resend runs server-side; the key
+// Client for PlantAid's /api/email function (Brevo runs server-side; the key
 // never ships to the browser).
 //
 // Errors are thrown as EmailSendError with the same `.status` / `.text` shape
 // the old email provider used, so existing handling keeps working:
 //   422 invalid_recipient   -> the address was rejected
 //   429 quota/rate_limited  -> provider quota or too many requests
-//   503 not_configured      -> server has no Resend key / sender yet
+//   503 not_configured      -> server has no Brevo key / sender yet
 //   401                     -> signed-out (reminder / feedback only)
 
 import { apiFetch } from './apiClient';

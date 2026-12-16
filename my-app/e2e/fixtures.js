@@ -5,7 +5,7 @@ import { test as base, expect } from '@playwright/test';
 export const test = base.extend({
   context: async ({ context }, use) => {
     await context.route(/\/api\/email(\?|$)/, (route) => route.abort());
-    await context.route(/api\.resend\.com/, (route) => route.abort());
+    await context.route(/api\.brevo\.com/, (route) => route.abort());
     await use(context);
   },
 });

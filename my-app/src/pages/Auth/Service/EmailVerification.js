@@ -1,14 +1,14 @@
 // ============================================================
 // EmailVerification.js
 // Sends a 6-digit verification code by email (through our own
-// /api/email function, which talks to Resend server-side) and
+// /api/email function, which talks to Brevo server-side) and
 // checks what the user typed.
 //
 // The code only lives in memory of the page that asked for it —
 // nothing is stored in Firestore and no Firebase account is
 // created until the code is confirmed.
 //
-// Server env (see .env.example): RESEND_API_KEY, EMAIL_FROM
+// Server env (see .env.example): BREVO_API_KEY, BREVO_SENDER_EMAIL
 // ============================================================
 
 import { sendOtpEmail } from '../../../service/emailClient';

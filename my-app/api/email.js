@@ -1,5 +1,5 @@
-// POST /api/email — server-side transactional email through Resend.
-// The Resend key never reaches the browser. Request bodies are { type, ... }:
+// POST /api/email — server-side transactional email through Brevo.
+// The credentials never reach the browser. Request bodies are { type, ... }:
 //
 //   { type: 'otp',      to, code, purpose: 'verify'|'reset', name?, expiresInMinutes? }
 //       No sign-in (used before an account exists / while locked out), so it is
@@ -17,7 +17,7 @@
 
 import { requireUserInfo, readJson, send, methodGuard, secret, clientIp, redact } from './_lib/http.js';
 import { checkRate } from './_lib/rateLimit.js';
-import { EmailError, isValidEmail, oneLine, parseSender, sendEmail, otpEmail, reminderEmail, feedbackEmail } from './_lib/mailer.js';
+import { EmailError, isValidEmail, oneLine, safeName, sendEmail, otpEmail, reminderEmail, feedbackEmail } from './_lib/mailer.js';
 
 const MAX_BODY = 20_000;
 const OTP_WINDOW = 10 * 60_000;
@@ -28,12 +28,13 @@ const bad = (res) => send(res, 400, { error: 'invalid_request' });
 export default async function handler(req, res, deps = {}) {
   if (!methodGuard(req, res, ['POST'])) return;
 
-  const apiKey = secret('RESEND_API_KEY');
-  const sender = parseSender(secret('EMAIL_FROM')); // "Name <addr@domain>" or a bare address
-  if (!apiKey || !sender) {
-    console.error('[email] Not configured: set RESEND_API_KEY and EMAIL_FROM (e.g. "PlantAid <onboarding@resend.dev>").');
+  const apiKey = secret('BREVO_API_KEY');
+  const senderEmail = secret('BREVO_SENDER_EMAIL'); // must be a verified sender in Brevo
+  if (!apiKey || !isValidEmail(senderEmail)) {
+    console.error('[email] Not configured: set BREVO_API_KEY and BREVO_SENDER_EMAIL.');
     return send(res, 503, { error: 'not_configured' });
   }
+  const sender = { email: senderEmail, name: safeName(secret('BREVO_SENDER_NAME'), 60) || 'PlantAid' };
 
   let body;
   try {
@@ -87,9 +88,9 @@ export default async function handler(req, res, deps = {}) {
     const category = CATEGORIES.has(body.category) ? body.category : 'general';
     const stars = Number(body.rating);
     const rating = Number.isInteger(stars) && stars >= 1 && stars <= 5 ? `${stars}/5` : 'Not rated';
-    const owner = secret('FEEDBACK_TO_EMAIL') || sender.address;
+    const owner = secret('FEEDBACK_TO_EMAIL') || senderEmail;
     message = {
-      to: isValidEmail(owner) ? owner : sender.address,
+      to: isValidEmail(owner) ? owner : senderEmail,
       replyTo: isValidEmail(user.email) ? user.email : undefined,
       ...feedbackEmail({ fromEmail: user.email || 'Anonymous', category, rating, message: text }),
     };
@@ -98,12 +99,12 @@ export default async function handler(req, res, deps = {}) {
   }
 
   try {
-    await sendEmail({ apiKey, from: sender.from, ...message }, deps.resend);
+    await sendEmail({ apiKey, sender, ...message }, { fetchImpl: deps.fetchImpl });
     return send(res, 200, { ok: true });
   } catch (err) {
     if (!(err instanceof EmailError)) return send(res, 502, { error: 'send_failed' });
     // Provider detail is logged server-side only (never the key, never returned to the browser).
-    console.error('[email] Resend error:', err.kind, err.status, redact(String(err.detail).slice(0, 300), [apiKey]));
+    console.error('[email] Brevo error:', err.kind, err.status, redact(String(err.detail).slice(0, 300), [apiKey]));
     if (err.kind === 'invalid_recipient') return send(res, 422, { error: 'invalid_recipient' });
     if (err.kind === 'quota') return send(res, 429, { error: 'quota' });
     if (err.kind === 'provider_auth') return send(res, 502, { error: 'provider_auth' });
