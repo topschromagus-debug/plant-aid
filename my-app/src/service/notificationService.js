@@ -113,12 +113,8 @@ export async function markReminderCompleted(reminderId) {
 // ─────────────────────────────────────────────────────────────
 // 3. EMAIL ALERT FOR OVERDUE REMINDERS
 // ─────────────────────────────────────────────────────────────
-import emailjs from '@emailjs/browser';
+import { sendReminderEmail } from './emailClient';
 import { getDoc } from 'firebase/firestore';
-
-const EMAILJS_SERVICE_ID  = import.meta.env.VITE_EMAILJS_SERVICE_ID;
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_REMINDER_TEMPLATE_ID 
-const EMAILJS_PUBLIC_KEY  = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
 
 const NOTIFIED_KEY = 'plantaid_overdue_notified';
 
@@ -174,12 +170,14 @@ function getOverdueLabel(ts) {
  */
 // ── Failure handling for the email provider ─────────────────────────────
 // A failed send used to be retried for every reminder on every refresh. When
-// the provider's quota is used up (426/402/429) that meant a burst of failing
+// the provider's quota is used up (429) that meant a burst of failing
 // requests each time. Now: quota/rate errors pause ALL sending for a while,
 // and any single reminder is given up on after a few failed attempts.
-const EMAIL_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h after a quota / rate-limit error
+// 503 (email not configured on the server yet) also pauses WITHOUT burning a
+// reminder's attempts, so reminders still send once the owner finishes setup.
+const EMAIL_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 h after a quota / rate-limit / not-configured error
 const EMAIL_MAX_ATTEMPTS = 3;
-const QUOTA_STATUSES = new Set([402, 426, 429]);
+const QUOTA_STATUSES = new Set([402, 426, 429, 503]);
 let emailRunning = false;
 
 const cooldownKey = (uid) => `plantaid.overdueEmail.pausedUntil.${uid}`;
@@ -217,21 +215,16 @@ export async function checkAndNotifyOverdueReminders(reminders, { userId, toEmai
 
         const { date, time } = formatReminderDateTime(reminder.reminderDate);
 
-        await emailjs.send(
-          EMAILJS_SERVICE_ID,
-          EMAILJS_TEMPLATE_ID,
-          {
-            to_email:      toEmail,
-            to_name:       toName || 'there',
-            plant_name:    plantName || 'your plant',
-            task_title:    reminder.title,
-            task_type:     reminder.type,
-            due_date:      date,
-            due_time:      time,
-            overdue_label: getOverdueLabel(reminder.reminderDate),
-          },
-          EMAILJS_PUBLIC_KEY,
-        );
+        // The server sends to the signed-in account's own verified email.
+        await sendReminderEmail({
+          name:         toName || 'there',
+          plantName:    plantName || 'your plant',
+          taskTitle:    reminder.title || 'Care task',
+          taskType:     reminder.type,
+          dueDate:      date,
+          dueTime:      time,
+          overdueLabel: getOverdueLabel(reminder.reminderDate),
+        });
 
         notified.add(reminder.id);
       } catch (err) {

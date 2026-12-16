@@ -1,15 +1,11 @@
 import {useState, useEffect } from 'react';
 import { MdFeedback, MdStar, MdStarBorder, MdSend, MdClose } from 'react-icons/md';
-import emailjs from '@emailjs/browser';
-
-
-import { useAuth } from '../pages/Auth/Service/AuthContext';
+import { sendFeedbackEmail } from '../service/emailClient';
 
 
 
 
 export default function FeedbackModal({ isOpen, onClose }) {
-  const { currentUser } = useAuth();
   const [rating,   setRating]   = useState(0);
   const [hovered,  setHovered]  = useState(0);
   const [category, setCategory] = useState('general');
@@ -39,22 +35,17 @@ export default function FeedbackModal({ isOpen, onClose }) {
     setSending(true);
     setError(null);
     try {
-      await emailjs.send(
-        'service_mm8zobf',
-        'template_y6ccye4',
-        {
-          to_email:   'skidrow199268@gmail.com',
-          from_email: currentUser?.email ?? 'Anonymous',
-          category,
-          rating:     rating || 'Not rated',
-          message:    message.trim(),
-        },
-        'CnhCrcjoNNEDkGHgE'
-      );
+      // The server delivers it to the app owner (FEEDBACK_TO_EMAIL) and uses
+      // the signed-in account's email as the reply-to.
+      await sendFeedbackEmail({ category, rating: rating || 0, message: message.trim() });
       setSent(true);
     } catch (err) {
       console.error('Feedback send error:', err);
-      setError('Could not send feedback. Please try again.');
+      setError(
+        err?.status === 429 ? 'Too many messages sent. Please wait a minute and try again.'
+        : err?.status === 401 ? 'Please sign in again to send feedback.'
+        : 'Could not send feedback. Please try again.'
+      );
     } finally {
       setSending(false);
     }

@@ -164,11 +164,13 @@ export default function Register() {
       const sent = await sendVerificationCode(email.trim(), fullName.trim());
       setPendingVerify(sent);
     } catch (err) {
-      console.error('EmailJS error:', err?.status, err?.text || err);
-      // Only blame the address when EmailJS actually says the recipient is bad.
+      console.error('Verification email error:', err?.status, err?.text || err);
+      // Only blame the address when the email service actually says the recipient is bad.
       const text = String(err?.text || '').toLowerCase();
       if (err?.status === 422 || text.includes('recipient')) {
         setLocalError('That email address was rejected. Please double-check it and try again.');
+      } else if (err?.status === 429) {
+        setLocalError('Too many verification emails requested. Please wait a few minutes and try again.');
       } else {
         setLocalError('We could not send the verification email right now. Please try again in a moment.');
       }

@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { friendlyError } from '../../../../utils/friendlyError';
 import { MdArrowForward } from 'react-icons/md';
-import emailjs from '@emailjs/browser';
+import { sendOtpEmail } from '../../../../service/emailClient';
 import { useAuth } from '../../Service/AuthContext';
 import ResetConfirm from '../../ResetConfirm/page/ResetConfirm';
 
-// ─── EmailJS config from .env ────────────────────────────────
-const SERVICE_ID  = import.meta.env.VITE_EMAILJS_SERVICE_ID;
-const TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
-const PUBLIC_KEY  = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+// The code is emailed through our own /api/email function (Resend, server-side).
 
 // ─── Generate a random 6-digit OTP ──────────────────────────
 function generateOTP() {
@@ -30,15 +27,10 @@ function EmailStep({ onNext }) {
     setLoading(true);
     const otp = generateOTP();
     try {
-      await emailjs.send(
-        SERVICE_ID,
-        TEMPLATE_ID,
-        { to_email: email, otp_code: otp },
-        PUBLIC_KEY,
-      );
+      await sendOtpEmail({ to: email, code: otp, purpose: 'reset' });
       onNext(email, otp);
     } catch (err) {
-      console.error('EmailJS error:', err);
+      console.error('Reset code email error:', err);
       setError('Failed to send code. Please try again.');
     } finally {
       setLoading(false);
@@ -303,13 +295,9 @@ export default function ForgotPasswordFlow() {
 
   const handleResend = async () => {
     const newOtp = generateOTP();
+    // Send first: if it fails, the previous code must stay valid.
+    await sendOtpEmail({ to: email, code: newOtp, purpose: 'reset' });
     setOtp(newOtp);
-    await emailjs.send(
-      SERVICE_ID,
-      TEMPLATE_ID,
-      { to_email: email, otp_code: newOtp },
-      PUBLIC_KEY,
-    );
   };
 
   return (

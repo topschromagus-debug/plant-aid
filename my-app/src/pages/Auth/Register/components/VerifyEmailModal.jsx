@@ -7,7 +7,7 @@ import {
 } from '../../Service/EmailVerification';
 
 // ─────────────────────────────────────────────────────────────
-// Verify Email Modal — asks for the 6-digit code sent by EmailJS.
+// Verify Email Modal — asks for the 6-digit code we emailed.
 //
 // Props:
 //   email, name   – who the code was sent to
@@ -68,7 +68,7 @@ export default function VerifyEmailModal({ email, name, initial, onVerified, onC
       setInput('');
       setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
-      console.error('EmailJS error:', err);
+      console.error('Verification email error:', err);
       setError('Could not send a new code. Please try again.');
     } finally {
       setResending(false);

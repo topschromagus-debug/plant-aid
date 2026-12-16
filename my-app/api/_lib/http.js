@@ -1,7 +1,7 @@
 // Small shared helpers for the Vercel functions (plain Node req/res, same
 // style as api/youtube.js). Nothing here logs request bodies or secrets.
 
-import { verifyFirebaseToken, AuthConfigError } from './auth.js';
+import { verifyFirebaseUser, AuthConfigError } from './auth.js';
 import { checkRate } from './rateLimit.js';
 
 export function send(res, code, body, cacheControl = 'no-store') {
@@ -47,23 +47,36 @@ export async function readJson(req, maxBytes = MAX_BODY_BYTES) {
  * Authenticate + rate-limit. Returns the uid, or null after sending the error.
  * Never reveals which part failed beyond the status code.
  */
-export async function requireUser(req, res, { limit = 30, windowMs = 60_000, bucket = 'api' } = {}) {
-  let uid;
+export async function requireUser(req, res, opts = {}) {
+  const user = await requireUserInfo(req, res, opts);
+  return user ? user.uid : null;
+}
+
+/** Like requireUser but returns { uid, email } (email may be null). */
+export async function requireUserInfo(req, res, { limit = 30, windowMs = 60_000, bucket = 'api' } = {}) {
+  let user;
   try {
-    uid = await verifyFirebaseToken(req.headers.authorization);
+    user = await verifyFirebaseUser(req.headers.authorization);
   } catch (err) {
     send(res, err instanceof AuthConfigError ? 503 : 500, { error: 'unavailable' });
     return null;
   }
-  if (!uid) {
+  if (!user) {
     send(res, 401, { error: 'unauthorized' });
     return null;
   }
-  if (!checkRate(`${bucket}:${uid}`, { limit, windowMs })) {
+  if (!checkRate(`${bucket}:${user.uid}`, { limit, windowMs })) {
     send(res, 429, { error: 'rate_limited' });
     return null;
   }
-  return uid;
+  return user;
+}
+
+/** Best-effort client IP (Vercel sets x-forwarded-for; falls back to the socket). */
+export function clientIp(req) {
+  const xff = req.headers?.['x-forwarded-for'];
+  const first = String(Array.isArray(xff) ? xff[0] : xff || '').split(',')[0].trim();
+  return first || String(req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown');
 }
 
 export function methodGuard(req, res, allowed) {
