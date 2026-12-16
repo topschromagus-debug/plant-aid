@@ -262,3 +262,25 @@ has passed, so a 60-minute choice also saves weather calls and Firestore reads. 
 Actions workflow calls the tick every 30 minutes, so 5 and 20 minutes only take effect after the scheduler is made faster
 (for example a free cron-job.org job calling `/api/cron/tick` every 5 minutes with the `Authorization: Bearer CRON_SECRET`
 header, or `*/5` in the workflow) and `PLANTAID_SCHEDULER_MINUTES` is set so Settings tells the truth.
+
+## Plant lifecycle: stop caring, restore, delete permanently
+
+A garden plant is `ACTIVE` or `ARCHIVED` (`src/algorithms/plantLifecycle.js`). Records saved before this feature have no
+status and count as active, so no migration is needed. Archiving writes `status: 'ARCHIVED'`, `archived: true` and a real
+`archivedAt`; it is the user's decision to stop managing a plant, not a health state (`healthStatus` is separate).
+
+- **Stop caring** (browser, one batched write): the plant and its open tasks change together. Open tasks get
+  `status: 'CANCELLED'` (never `COMPLETED`), completed history, journals, photos and scans are untouched.
+- **Every place that makes or announces tasks checks the plant first:** `createCareSchedule`, `createFollowUpTask`,
+  `ensureCareSchedules`, next-occurrence on completion, the client weather adaptation, the server `createTaskOnce`
+  (the plant is read inside the same transaction as the create), the weather rule engine (`decideWeatherActions` drops inactive
+  plants), `getPlants`, due/overdue notifications, and queued pushes (`retryPending` cancels a push whose plant is inactive).
+  Firestore rules also refuse a NEW reminder for an archived plant, so a stale tab cannot recreate one.
+- **Restore** (transaction, so two tabs cannot both restore): `planRestore` builds ONE current schedule from the care guide and
+  the plant's own history. It never revives cancelled or overdue tasks, creates nothing if open system tasks already exist, and adds a
+  "check the soil and take a new photo" task when the plant was archived for 14+ days.
+- **Delete permanently** (`POST /api/plant`, Admin SDK): ownership comes from the verified ID token. The plant is marked
+  `deletionState: 'DELETING'` (inactive everywhere), its own records are deleted in batches scoped to the caller's uid, and the plant
+  document goes last. Success is reported only when every step finished; otherwise the plant stays in Archived as "Deleting" and
+  can be retried. Shared catalog data, other plants, notification settings and push subscriptions are never touched.
+- Notifications already delivered to a device cannot be recalled; only future ones are stopped.

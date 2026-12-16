@@ -17,6 +17,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { isPlantActive } from '../../../algorithms/plantLifecycle';
 import {
   remoteThenLocal,
   remoteThenLocalDoc,
@@ -136,7 +137,7 @@ export async function fetchUserPlants(userId) {
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
 
-  return docs.sort((a, b) => {
+  return docs.filter(isPlantActive).sort((a, b) => {
     const da = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt);
     const db_ = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt);
     return db_ - da;

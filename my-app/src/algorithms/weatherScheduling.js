@@ -98,6 +98,8 @@ export function toJsDate(v) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+import { isPlantActive } from './plantLifecycle.js';
+
 const isDone = (t) => t?.completed === true || t?.status === 'COMPLETED' || t?.status === 'CANCELLED' || t?.status === 'ARCHIVED';
 
 // ── weather summaries (shared by browser + server) ───────────
@@ -215,6 +217,7 @@ export function decideWeatherActions({ now = new Date(), tz = 'UTC', tasks = [],
   }
 
   const todayKey = dayKey(now, tz);
+  plants = plants.filter(isPlantActive); // archived / deleted plants get no weather tasks, alerts or adjustments
   const plantById = new Map(plants.map((p) => [p.id, p]));
   const rain = rainAssessment(weather);
   // Unexpected = rain is actually falling now, but the earlier forecast said no meaningful rain today.

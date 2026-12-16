@@ -14,6 +14,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
 import { markReminderDone } from '../../../service/careSchedule';
 import {
   remoteThenLocal,
@@ -50,7 +51,7 @@ export async function fetchTasks(userId) {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
-  return sortByReminderDate(docs);
+  return sortByReminderDate(visibleTasks(docs));
 }
 
 export async function fetchPendingTasks(userId) {
@@ -64,7 +65,7 @@ export async function fetchPendingTasks(userId) {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
-  return sortByReminderDate(docs.filter((t) => !t.completed));
+  return sortByReminderDate(visibleTasks(docs).filter((t) => !t.completed));
 }
 
 
@@ -134,7 +135,7 @@ export async function fetchUserPlantsForSelector(userId) {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
-  return sortByCreatedDesc(docs);
+  return sortByCreatedDesc(docs).filter(isPlantActive);
 }
 
 

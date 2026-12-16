@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { onSnapshot, doc } from 'firebase/firestore';
+import { db } from '../../../firebase/firebase';
 import {
   MdArrowBack,
   MdEdit,
   MdErrorOutline,
+  MdArchive,
+  MdRestore,
 } from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import { GiNotebook } from 'react-icons/gi';
@@ -15,6 +19,10 @@ import {
   updateUserPlant,
 } from '../services/PlantDetailService';
 import { findUserPlant } from '../../PlantDirectory/services/PlantService';
+import { fetchUserPlantById } from '../../GardenDashboard/services/GardenService';
+import { isPlantArchived } from '../../../algorithms/plantLifecycle';
+import PlantActionMenu from '../../../components/PlantActionMenu';
+import usePlantLifecycleActions from '../../GardenDashboard/hooks/usePlantLifecycleActions.jsx';
 import {
   CareRemindersView,
   JournalLogsView,
@@ -37,6 +45,8 @@ import ScanProgress from '../components/ScanProgress';
 // ── Main ─────────────────────────────────────────────────────
 export default function PlantDetails() {
   const { plantId }     = useParams();
+  const [searchParams]  = useSearchParams();
+  const exactPlantId    = searchParams.get('up'); // the exact garden copy (matters when one species is archived and active)
   const navigate        = useNavigate();
   const { currentUser } = useAuth();
   const userId          = currentUser?.uid;
@@ -52,7 +62,12 @@ export default function PlantDetails() {
   const loadData = useCallback(async () => {
     if (!userId || !plantId) return;
     try {
-      const userPlantDoc = await findUserPlant(userId, plantId);
+      let userPlantDoc = null;
+      if (exactPlantId) {
+        const exact = await fetchUserPlantById(exactPlantId);
+        if (exact && exact.userId === userId) userPlantDoc = exact;
+      }
+      userPlantDoc = userPlantDoc || await findUserPlant(userId, plantId);
       if (!userPlantDoc) {
         setData(null);
         setUserPlantId(null);
@@ -71,12 +86,34 @@ export default function PlantDetails() {
     } finally {
       setLoading(false);
     }
-  }, [userId, plantId]);
+  }, [userId, plantId, exactPlantId]);
 
   useEffect(() => {
     setLoading(true);
     loadData();
   }, [loadData]);
+
+  // Live lifecycle: if this plant is archived, restored or deleted (here, in another tab, or on another
+  // device) while the page is open, the page follows without a refresh.
+  useEffect(() => {
+    if (!userPlantId) return undefined;
+    return onSnapshot(
+      doc(db, 'userPlants', userPlantId),
+      (snap) => {
+        if (!snap.exists()) { setData(null); return; } // deleted: falls to the "not in your garden" state
+        setData((prev) => (prev?.userPlant ? { ...prev, userPlant: { ...prev.userPlant, ...snap.data(), id: snap.id } } : prev));
+      },
+      () => { /* offline / permission: keep what is shown */ },
+    );
+  }, [userPlantId]);
+
+  const actions = usePlantLifecycleActions({
+    userId,
+    onChanged: (kind) => {
+      if (kind === 'deleted') navigate('/collection', { replace: true });
+      else loadData(); // archived / restored / renamed: reload tasks and history
+    },
+  });
 
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -136,6 +173,8 @@ export default function PlantDetails() {
   : masterPlant?.imageUrl;   // fall back to catalog image
 
 const hasValidImg = displayImg && !imgError;
+  const archived = isPlantArchived(userPlant);
+  const archivedOn = userPlant.archivedAt?.toDate ? userPlant.archivedAt.toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : null;
 
   return (
     <div className="bg-[#fbf8ff] min-h-screen font-sans text-[#1a1b22] flex flex-col antialiased selection:bg-[#1b6b51]/20 selection:text-[#1a1b22]">
@@ -157,8 +196,19 @@ const hasValidImg = displayImg && !imgError;
             </div>
           </div>
 
+          <div className="flex items-center gap-2">
+          <PlantActionMenu
+            name={displayName}
+            archived={archived}
+            disabled={actions.workingIds.has(userPlant.id)}
+            onView={() => setActiveTab('progress')}
+            onEdit={() => actions.requestEdit(userPlant)}
+            onStop={() => actions.requestStop(userPlant)}
+            onRestore={() => actions.restore(userPlant)}
+            onDelete={() => actions.requestDelete(userPlant)}
+          />
           {/* Actions in nav on desktop */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className={`${archived ? 'hidden' : 'hidden md:flex'} items-center gap-2`}>
             <label className="cursor-pointer flex items-center gap-2 border border-[#c8c5ca] bg-white text-[#1a1b22] px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-widest hover:border-[#1b6b51] hover:text-[#1b6b51] transition-colors">
               {uploading
                 ? <span className="w-3.5 h-3.5 border-2 border-[#c8c5ca] border-t-[#1b6b51] rounded-full animate-spin" />
@@ -174,6 +224,7 @@ const hasValidImg = displayImg && !imgError;
               Log Growth
             </button>
           </div>
+          </div>
         </div>
       </header>
 
@@ -183,6 +234,25 @@ const hasValidImg = displayImg && !imgError;
         {error && (
           <div className="mb-6 bg-[#fef2f2] border border-[#ef4444]/30 text-[#ef4444] text-sm rounded-sm px-4 py-3 flex items-center gap-2">
             <MdErrorOutline className="flex-shrink-0 text-lg" /> {error}
+          </div>
+        )}
+
+        {archived && (
+          <div role="status" className="mb-6 flex flex-wrap items-center gap-3 bg-zinc-100 border border-[#c8c5ca] text-[#1a1b22] rounded-md px-4 py-3">
+            <MdArchive className="text-xl flex-shrink-0 text-[#47464a]" />
+            <p className="text-sm flex-1 min-w-[12rem]">
+              <strong>Archived.</strong> You stopped caring for this plant{archivedOn ? ` on ${archivedOn}` : ''}. Its history and photos are kept, and no tasks or reminders are scheduled.
+            </p>
+            {!userPlant.deletionState && (
+              <button
+                type="button"
+                onClick={() => actions.restore(userPlant)}
+                disabled={actions.workingIds.has(userPlant.id)}
+                className="min-h-10 inline-flex items-center gap-1.5 bg-[#1b6b51] hover:bg-[#237157] disabled:opacity-60 text-white px-4 rounded-sm text-xs font-bold uppercase tracking-widest"
+              >
+                <MdRestore className="text-base" /> Restore plant
+              </button>
+            )}
           </div>
         )}
 
@@ -226,7 +296,7 @@ const hasValidImg = displayImg && !imgError;
           </div>
 
           {/* Mobile actions below header */}
-          <div className="flex items-center gap-2 mt-5 md:hidden">
+          <div className={`${archived ? 'hidden' : 'flex'} items-center gap-2 mt-5 md:hidden`}>
             <label className="flex-1 cursor-pointer flex items-center justify-center gap-2 border border-[#c8c5ca] bg-white text-[#1a1b22] py-2.5 rounded-sm text-xs font-bold uppercase tracking-widest hover:border-[#1b6b51] hover:text-[#1b6b51] transition-colors">
               {uploading
                 ? <span className="w-3.5 h-3.5 border-2 border-[#c8c5ca] border-t-[#1b6b51] rounded-full animate-spin" />
@@ -268,7 +338,7 @@ const hasValidImg = displayImg && !imgError;
             <ProgressView masterPlant={masterPlant} userPlant={userPlant} journals={journals} reminders={reminderHistory ?? reminders} />
           )}
           {activeTab === 'care' && (
-            <CareRemindersView reminders={reminders} userId={userId} userPlantId={userPlantId} onRefresh={loadData} masterPlant={masterPlant} plantName={displayName} />
+            <CareRemindersView archived={archived} reminders={reminders} userId={userId} userPlantId={userPlantId} onRefresh={loadData} masterPlant={masterPlant} plantName={displayName} />
           )}
           {activeTab === 'journal' && (
             <JournalLogsView journals={journals} userId={userId} userPlantId={userPlantId} onRefresh={loadData} />
@@ -285,6 +355,8 @@ const hasValidImg = displayImg && !imgError;
           )}
         </div>
       </main>
+
+      {actions.ui}
 
       {/* ── Footer ── */}
       <footer className="bg-white border-t border-[#c8c5ca] flex flex-col items-center gap-2 w-full px-6 py-6 mt-12">

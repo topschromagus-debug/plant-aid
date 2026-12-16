@@ -17,6 +17,7 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
 import { markReminderDone } from '../../../service/careSchedule';
 import {
   readAll,
@@ -72,7 +73,7 @@ export async function fetchAllReminders(userId) {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
-  return sortByReminderDate(docs);
+  return sortByReminderDate(visibleTasks(docs));
 }
 
 export async function fetchTodayReminders(userId) {
@@ -97,7 +98,7 @@ export async function fetchTodayReminders(userId) {
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
   const endOfDay   = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
 
-  return docs.filter((t) => {
+  return visibleTasks(docs).filter((t) => {
     const d = t.reminderDate?.toDate ? t.reminderDate.toDate() : new Date(t.reminderDate);
     return d >= startOfDay && d <= endOfDay;
   });
@@ -122,7 +123,7 @@ export async function fetchUserPlantsForForm(userId) {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
-  return sortByCreatedDesc(docs);
+  return sortByCreatedDesc(docs).filter(isPlantActive); // the add-task form only offers active plants
 }
 
 
@@ -144,7 +145,7 @@ export function subscribeTodayReminders(userId, onChange) {
       const end   = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
       return d >= start && d <= end;
     });
-    onChange(sortByReminderDate(all));
+    onChange(sortByReminderDate(visibleTasks(all)));
   };
 
   if (!isOnline()) {
@@ -169,7 +170,7 @@ export function subscribeTodayReminders(userId, onChange) {
     (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       upsertAndReapply(userId, 'reminders', docs);
-      onChange(docs);
+      onChange(visibleTasks(docs));
     },
     () => emitTodayFromCache(),
   );

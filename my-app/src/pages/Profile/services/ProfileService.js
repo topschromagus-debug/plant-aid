@@ -44,14 +44,22 @@ export async function fetchUserStats(userId) {
     return snap.data().count;
   };
 
-  const [plants, journals, reminders, scans] = await Promise.all([
+  // Active plants only: archived plants (archived: true) are not part of the garden count.
+  const archivedCount = async () => {
+    const q    = query(collection(db, 'userPlants'), where('userId', '==', userId), where('archived', '==', true));
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  };
+
+  const [allPlants, archived, journals, reminders, scans] = await Promise.all([
     makeCount('userPlants'),
+    archivedCount(),
     makeCount('journals'),
     makeCount('reminders'),
     makeCount('identificationHistory'),
   ]);
 
-  return { plants, journals, reminders, scans };
+  return { plants: Math.max(0, allPlants - archived), journals, reminders, scans };
 }
 
 

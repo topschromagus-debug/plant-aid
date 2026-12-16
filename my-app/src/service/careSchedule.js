@@ -20,7 +20,10 @@ import {
   remoteThenLocal,
   remoteThenLocalDoc,
   getActiveUserId,
+  isOnline,
+  readDoc,
 } from '../offline/offlineStore';
+import { isPlantActive, isTaskCancelled, planRestore } from '../algorithms/plantLifecycle';
 import { completeCareGuide } from './careGuideAI';
 import {
   buildCareTasks,
@@ -36,6 +39,24 @@ import {
 } from './careLogic';
 
 const ts = (date) => Timestamp.fromDate(date);
+
+/**
+ * Is this plant still in the garden (exists and is not archived / being deleted)?
+ * Every place that CREATES a task for a plant asks this first, so a plant the user stopped
+ * caring for can never get new tasks, whichever screen or background job asks.
+ * Online it reads the live document; offline it uses the cached copy (unknown = allowed).
+ */
+export async function plantStillActive(userId, userPlantId) {
+  if (!userPlantId) return true; // a note that belongs to no plant
+  if (isOnline()) {
+    try {
+      const snap = await getDoc(doc(db, 'userPlants', userPlantId));
+      return snap.exists() && isPlantActive({ id: snap.id, ...snap.data() });
+    } catch { /* fall through to the cached copy */ }
+  }
+  const cached = readDoc(userId, 'userPlants', userPlantId, null);
+  return cached ? isPlantActive(cached) : true;
+}
 
 async function fetchUserReminders(userId) {
   return remoteThenLocal(userId, 'reminders', async () => {
@@ -55,7 +76,7 @@ function toPayload(task) {
     completed: false,
     status: 'PENDING',
     auto: true,
-    source: 'CARE_GUIDE',
+    source: task.source || 'CARE_GUIDE',
     recurrenceDays: task.recurrenceDays ?? null,
     note: task.note ?? '',
     createdAt: Timestamp.now(),
@@ -79,6 +100,7 @@ export async function createCareSchedule({
 }) {
   if (!userId || !userPlantId) return 0;
   try {
+    if (!(await plantStillActive(userId, userPlantId))) return 0; // archived / deleted: no new tasks
     const tasks = buildCareTasks({
       userId, userPlantId, plantName, wateringFrequency, fertilizerFrequency, pests, healthStatus, anomalies,
       followUpPhoto: true,
@@ -107,12 +129,58 @@ export async function removeCareSchedule(userPlantId, userId = getActiveUserId()
   }
 }
 
+/**
+ * Create the current care schedule for a plant that was just restored from the archive.
+ * Reads the care guide and the plant's own care history, and never recreates old or overdue tasks
+ * (see planRestore). Safe to call twice: it creates nothing when the plant already has open tasks.
+ * @returns {Promise<{created:number, needsCheck:boolean, skipped:string|null}>}
+ */
+export async function createRestoreSchedule({ userId, plant, archivedAt, now = new Date() }) {
+  if (!userId || !plant?.id) return { created: 0, needsCheck: false, skipped: 'no_plant' };
+  const guide = await loadCareGuide(userId, plant);
+  const allTasks = await fetchUserReminders(userId);
+  const plan = planRestore({
+    plant: { ...plant, userId },
+    allTasks,
+    guide: guide || {},
+    plantName: plant.nickname || guide?.name || plant.commonName,
+    archivedAt,
+    now,
+  });
+  let created = 0;
+  for (const task of plan.tasks) {
+    await createDocOnlineFirst(userId, 'reminders', toPayload(task));
+    created += 1;
+  }
+  if (created > 0) await updateDocOnlineFirst(userId, 'userPlants', plant.id, { careScheduleCreated: true });
+  return { created, needsCheck: plan.needsCheck, skipped: plan.skipped };
+}
+
+/** The shared care guide (catalog plant) for a garden plant, completed by the AI when it has none. */
+async function loadCareGuide(userId, up) {
+  const catalog = up.plantId
+    ? await remoteThenLocalDoc(userId, 'plants', up.plantId, async () => {
+        const snap = await getDoc(doc(db, 'plants', up.plantId));
+        return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+      })
+    : null;
+  let guide = catalog;
+  if (catalog?.id && needsCareGuide(catalog)) {
+    const filled = await completeCareGuide(userId, { ...catalog, name: catalog.name || up.commonName });
+    if (filled) guide = { ...catalog, ...filled };
+  }
+  return guide;
+}
+
 async function scheduleNextOccurrence(userId, reminderId) {
   const reminder = await remoteThenLocalDoc(userId, 'reminders', reminderId, async () => {
     const snap = await getDoc(doc(db, 'reminders', reminderId));
     return snap.exists() ? { id: snap.id, ...snap.data() } : null;
   });
   if (!reminder || !reminder.recurrenceDays || reminder.nextScheduled) return;
+  if (isTaskCancelled(reminder)) return;
+  // The plant left the garden (or was archived) while this task was open: do not continue its schedule.
+  if (!(await plantStillActive(userId, reminder.userPlantId))) return;
 
   const nextDate = nextOccurrenceDate(reminder, new Date());
   if (!nextDate) return;
@@ -156,7 +224,7 @@ export async function markReminderDone(reminderId, done = true) {
  */
 export async function postponeWateringForRain(userId, now = new Date()) {
   if (!userId) return [];
-  const all = await fetchUserReminders(userId);
+  const all = (await fetchUserReminders(userId)).filter((r) => !isTaskCancelled(r));
   const toMove = wateringTasksToPostpone(all, now);
   for (const r of toMove) {
     const original = toDate(r.reminderDate) ?? now;
@@ -178,26 +246,17 @@ export async function postponeWateringForRain(userId, now = new Date()) {
 export async function ensureCareSchedules(userId) {
   if (!userId) return 0;
   try {
-    const plants = await remoteThenLocal(userId, 'userPlants', async () => {
+    const all = await remoteThenLocal(userId, 'userPlants', async () => {
       const q = query(collection(db, 'userPlants'), where('userId', '==', userId));
       const snap = await getDocs(q);
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     });
+    const plants = all.filter(isPlantActive); // archived plants are never scheduled
     const reminders = await fetchUserReminders(userId);
     const todo = plantsNeedingSchedule(plants, reminders);
     let count = 0;
     for (const up of todo) {
-      const catalog = up.plantId
-        ? await remoteThenLocalDoc(userId, 'plants', up.plantId, async () => {
-            const snap = await getDoc(doc(db, 'plants', up.plantId));
-            return snap.exists() ? { id: snap.id, ...snap.data() } : null;
-          })
-        : null;
-      let guide = catalog;
-      if (catalog?.id && needsCareGuide(catalog)) {
-        const filled = await completeCareGuide(userId, { ...catalog, name: catalog.name || up.commonName });
-        if (filled) guide = { ...catalog, ...filled };
-      }
+      const guide = await loadCareGuide(userId, up);
       const made = await createCareSchedule({
         userId,
         userPlantId:         up.id,
@@ -266,6 +325,7 @@ export async function scheduleProblemFollowUp({ userId, userPlantId, plantName, 
  */
 export async function createFollowUpTask({ userId, userPlantId, plantName, problemTitle, firstStep, days = 3 }) {
   if (!userId || !userPlantId) return false;
+  if (!(await plantStillActive(userId, userPlantId))) return false;
   const when = new Date();
   when.setDate(when.getDate() + days);
   when.setHours(8, 0, 0, 0);
@@ -289,9 +349,10 @@ export async function createFollowUpTask({ userId, userPlantId, plantName, probl
 /** The user's garden plants (for linking tips to their own plants). */
 export async function fetchGardenPlants(userId) {
   if (!userId) return [];
-  return remoteThenLocal(userId, 'userPlants', async () => {
+  const all = await remoteThenLocal(userId, 'userPlants', async () => {
     const q = query(collection(db, 'userPlants'), where('userId', '==', userId));
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
+  return all.filter(isPlantActive); // archived plants are not part of the active garden
 }

@@ -1,6 +1,8 @@
 // In-memory stand-in for api/_lib/store.js with the same semantics that matter:
 // create-if-absent, "task changed since decision" checks, locks.
 
+import { isPlantActive } from '../../src/algorithms/plantLifecycle.js';
+
 const ms = (v) => (v?.getTime ? v.getTime() : v?.toMillis ? v.toMillis() : v ?? null);
 const clone = (o) => structuredClone(o);
 
@@ -25,7 +27,7 @@ export function createFakeStore({ users = [], plants = [], tasks = [], devices =
     state: s,
     async listUsers() { return s.users.map((u) => ({ settings: {}, tz: 'Asia/Manila', ...u })); },
     async markWeatherChecked(uid, now) { const u = s.users.find((x) => x.uid === uid); if (u) u.weatherCheckedAt = now; },
-    async getPlants(uid) { return s.plants.filter((p) => p.userId === uid && !p.archived).map(clone); },
+    async getPlants(uid) { return s.plants.filter((p) => p.userId === uid && isPlantActive(p)).map(clone); },
     async getPendingTasks(uid) {
       return [...s.tasks.values()].filter((t) => t.userId === uid && t.completed !== true && !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(t.status)).map(clone);
     },
@@ -48,9 +50,29 @@ export function createFakeStore({ users = [], plants = [], tasks = [], devices =
     async createTaskOnce(uid, key, data) {
       const id = `auto_${uid}_${key}`;
       if (s.tasks.has(id)) return false;
+      if (data.userPlantId) {
+        const plant = s.plants.find((p) => p.id === data.userPlantId);
+        if (!plant || plant.userId !== uid || !isPlantActive(plant)) return false; // plant archived / deleted: no new task
+      }
       s.tasks.set(id, { id, userId: uid, ...clone(data) });
       return true;
     },
+    async getPlantOwner(id) { const p = s.plants.find((x) => x.id === id); return p ? clone(p) : null; },
+    async markPlantDeleting(id) { const p = s.plants.find((x) => x.id === id); if (p) Object.assign(p, { status: 'ARCHIVED', archived: true, deletionState: 'DELETING' }); },
+    async deleteWhere(col, filters, limit = 400) {
+      const matches = (d) => filters.every(([f, , v]) => d[f] === v);
+      const keys = { reminders: s.tasks, notifications: s.notifications, scheduleAdjustments: s.adjustments };
+      let n = 0;
+      if (keys[col]) {
+        for (const [k, d] of [...keys[col].entries()]) { if (n >= limit) break; if (matches(d)) { keys[col].delete(k); n += 1; } }
+      } else {
+        const list = (s.extra = s.extra || {})[col] || [];
+        const keep = []; for (const d of list) { if (n < limit && matches(d)) n += 1; else keep.push(d); }
+        s.extra[col] = keep;
+      }
+      return n;
+    },
+    async deletePlant(id) { s.plants = s.plants.filter((p) => p.id !== id); },
     async getTask(id) { const t = s.tasks.get(id); return t ? clone(t) : null; },
     async markTask(id, patch) { Object.assign(s.tasks.get(id), clone(patch)); },
     async createNotificationOnce(n) {

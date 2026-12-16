@@ -87,7 +87,7 @@ export default function FeaturedPlantCard({ plant, allPlants = [], onSelectPlant
           alt={plantName}
           className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 cursor-pointer"
           src={imgSrc}
-          onClick={() => plant && navigate(`/plants/${plant.plantId}`)}
+          onClick={() => plant && navigate(`/plants/${plant.plantId || plant.id}?up=${plant.id}`)}
           onError={() => setImgError(true)}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent pointer-events-none" />
@@ -104,7 +104,7 @@ export default function FeaturedPlantCard({ plant, allPlants = [], onSelectPlant
 
         <div
           className={`absolute bottom-0 left-0 p-5 text-white ${plant ? 'cursor-pointer' : ''}`}
-          onClick={() => plant && navigate(`/plants/${plant.plantId}`)}
+          onClick={() => plant && navigate(`/plants/${plant.plantId || plant.id}?up=${plant.id}`)}
         >
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="bg-[#1b6b51] px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase">Plant Health</span>

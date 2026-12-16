@@ -38,6 +38,8 @@ import {
   classifyFcmError,
 } from '../../src/algorithms/notificationPolicy.js';
 
+import { isPlantActive } from '../../src/algorithms/plantLifecycle.js';
+
 const OWM = 'https://api.openweathermap.org/data/2.5';
 export const WEATHER_FRESH_MS = 25 * 60_000; // the cron is every 30 min: always refetch, but share within a run
 export const MAX_PUSH_ATTEMPTS = 3;
@@ -301,6 +303,15 @@ async function retryPending(ctx) {
     if (n.taskId) {
       const t = await ctx.store.getTask(n.taskId);
       if (!t || t.completed === true || ['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(t.status)) {
+        await ctx.store.updateNotification(n.id, { pushStatus: 'cancelled' });
+        continue;
+      }
+    }
+    // ...nor about a plant the user stopped caring for (or deleted) after the push was queued
+    const plantRef = n.plantId || n.userPlantId;
+    if (plantRef) {
+      const plant = await ctx.store.getPlantOwner(plantRef);
+      if (!isPlantActive(plant)) {
         await ctx.store.updateNotification(n.id, { pushStatus: 'cancelled' });
         continue;
       }

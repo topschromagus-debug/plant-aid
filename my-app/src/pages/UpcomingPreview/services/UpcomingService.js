@@ -20,6 +20,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
 import { markReminderDone } from '../../../service/careSchedule';
 
 
@@ -85,7 +86,7 @@ export async function fetchReminders(userId) {
   );
 
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return visibleTasks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 
 /**
@@ -111,7 +112,7 @@ export async function fetchUpcomingReminders(userId, upcomingOnly = false) {
 
   const q = query(collection(db, 'reminders'), ...constraints);
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return visibleTasks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 
 /**
@@ -273,7 +274,7 @@ export async function fetchUserPlantsForForm(userId) {
   );
 
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(isPlantActive);
 }
 
 

@@ -14,18 +14,19 @@ import {
   query,
   where,
   orderBy,
-  limit,
   getDocs,
   getDoc,
   doc,
   updateDoc,
   addDoc,
   runTransaction,
+  onSnapshot,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../../firebase/firebase';
 import { createCareSchedule, markReminderDone } from '../../../service/careSchedule';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
 import { parseDurationDays, parseFrequencyDays, needsCareGuide } from '../../../service/careLogic';
 import { completeCareGuide } from '../../../service/careGuideAI';
 import { findPlantByName, addPlantToCatalog } from '../../PlantDirectory/services/PlantService';
@@ -48,7 +49,11 @@ const sortByCreatedDesc = (docs) =>
     return db_ - da;
   });
 
-export async function fetchUserPlants(userId) {
+/**
+ * Every plant the user owns, active and archived, newest first. Screens that manage the
+ * garden use fetchUserPlants() (active only); the Archived tab uses fetchArchivedPlants().
+ */
+export async function fetchAllUserPlants(userId) {
   const docs = await remoteThenLocal(userId, 'userPlants', async () => {
     const q = query(
       collection(db, 'userPlants'),
@@ -61,6 +66,30 @@ export async function fetchUserPlants(userId) {
   return sortByCreatedDesc(docs);
 }
 
+/** The active garden: plants the user is currently caring for. Old records (no status) are active. */
+export async function fetchUserPlants(userId) {
+  return (await fetchAllUserPlants(userId)).filter(isPlantActive);
+}
+
+/** Plants the user stopped caring for (history kept), most recently archived first. */
+export async function fetchArchivedPlants(userId) {
+  const ms = (p) => (p.archivedAt?.toDate ? p.archivedAt.toDate().getTime() : 0);
+  return (await fetchAllUserPlants(userId)).filter((p) => !isPlantActive(p)).sort((a, b) => ms(b) - ms(a));
+}
+
+/**
+ * Live updates of the user's plants (any device, any tab). `onPlants` gets ALL plants with their
+ * lifecycle fields, so a plant archived in another tab leaves the active list without a refresh.
+ */
+export function subscribeUserPlants(userId, onPlants, onError) {
+  const q = query(collection(db, 'userPlants'), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => onPlants(sortByCreatedDesc(snap.docs.map((d) => ({ id: d.id, ...d.data() })))),
+    onError,
+  );
+}
+
 export async function fetchUserPlantById(userPlantId) {
   const userId = getActiveUserId();
   return remoteThenLocalDoc(userId, 'userPlants', userPlantId, async () => {
@@ -71,18 +100,7 @@ export async function fetchUserPlantById(userPlantId) {
 
 
 export async function fetchFeaturedPlant(userId) {
-  const docs = await remoteThenLocal(userId, 'userPlants', async () => {
-    const q = query(
-      collection(db, 'userPlants'),
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc'),
-      limit(1),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  });
-  const sorted = sortByCreatedDesc(docs);
-  return sorted[0] ?? null;
+  return (await fetchUserPlants(userId))[0] ?? null;
 }
 
 export async function updatePlantHealth(userPlantId, healthStatus) {
@@ -274,7 +292,7 @@ export async function fetchTodayReminders(userId) {
   const end = new Date();
   end.setHours(23, 59, 59, 999);
 
-  return docs
+  return visibleTasks(docs)
     .filter((r) => {
       const d = r.reminderDate?.toDate ? r.reminderDate.toDate() : new Date(r.reminderDate);
       return d >= start && d <= end;
@@ -362,13 +380,17 @@ export async function fetchPlantById(plantId) {
 
 
 export async function loadGardenDashboard(userId) {
-  const [userPlants, todayReminders] = await Promise.all([
-    fetchUserPlants(userId),
+  const [allPlants, rawReminders] = await Promise.all([
+    fetchAllUserPlants(userId),
     fetchTodayReminders(userId),
   ]);
 
-  const featuredPlant = userPlants[0] ?? null;
-  const stats         = computeGardenStats(userPlants);
+  const userPlants     = allPlants.filter(isPlantActive);
+  const archivedPlants = allPlants.filter((p) => !isPlantActive(p));
+  // Tasks of a plant that left the garden never show in the active schedule.
+  const todayReminders = visibleTasks(rawReminders, allPlants);
+  const featuredPlant  = userPlants[0] ?? null;
+  const stats          = computeGardenStats(userPlants); // archived plants are not counted
 
-  return { userPlants, featuredPlant, todayReminders, stats };
+  return { userPlants, archivedPlants, featuredPlant, todayReminders, stats };
 }

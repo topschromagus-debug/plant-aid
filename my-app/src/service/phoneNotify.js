@@ -46,7 +46,7 @@ function toDate(v) {
 /** Pure: which reminders are due now and were not announced yet. */
 export function dueRemindersToNotify(reminders = [], notifiedIds = new Set(), now = new Date()) {
   return reminders.filter((r) => {
-    if (!r?.id || r.completed === true || r.status === 'COMPLETED') return false;
+    if (!r?.id || r.completed === true || ['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(r.status)) return false; // cancelled = its plant left the garden
     if (notifiedIds.has(r.id)) return false;
     const due = toDate(r.reminderDate);
     return Boolean(due && due <= now);

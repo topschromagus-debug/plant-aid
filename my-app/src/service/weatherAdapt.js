@@ -12,6 +12,7 @@ import { collection, query, where, getDocs, doc, getDoc, setDoc, Timestamp } fro
 import { db } from '../firebase/firebase';
 import { remoteThenLocal, updateDocOnlineFirst } from '../offline/offlineStore';
 import { apiFetch } from './apiClient';
+import { isPlantActive, isTaskCancelled } from '../algorithms/plantLifecycle';
 import {
   decideWeatherActions, buildWeatherInput, summarizeCurrent, summarizeForecastDays,
   taskPatchForDecision, adjustmentRecord, rainAssessment, dayKey,
@@ -91,7 +92,7 @@ export async function adaptScheduleToWeather(userId, { lat, lon, now = new Date(
     if (saved?.dayKey === todayKey) previous = { rainExpectedToday: saved.forecastRain };
   } catch { /* ignore */ }
 
-  const result = decideWeatherActions({ now, tz, tasks: tasksAll, plants, weather, previous });
+  const result = decideWeatherActions({ now, tz, tasks: tasksAll.filter((t) => !isTaskCancelled(t)), plants: plants.filter(isPlantActive), weather, previous });
   if (result.disclosure) return { ...empty, disclosure: result.disclosure };
 
   const applied = [];

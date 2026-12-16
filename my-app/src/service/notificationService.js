@@ -16,6 +16,7 @@ import { db } from '../firebase/firebase';
 import { readKey, loadRead, saveRead, isUnread, readStorageKey } from './readState';
 
 const REMINDERS_COLLECTION = 'reminders';
+import { isTaskCancelled } from '../algorithms/plantLifecycle';
 
 // ─────────────────────────────────────────────────────────────
 // 1. REAL-TIME LISTENER — all incomplete reminders for user
@@ -49,7 +50,7 @@ function startShared(userId) {
   entry.compute = () => {
     const now = new Date();
     const read = loadRead(userId);
-    return entry.docs.map((d) => {
+    return entry.docs.filter((d) => !isTaskCancelled(d.data())).map((d) => {
       const item = d.data();
       const due  = item.reminderDate?.toDate?.();
       const r = { id: d.id, reminderDate: item.reminderDate };

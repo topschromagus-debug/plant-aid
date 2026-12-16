@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import * as Md from 'react-icons/md';
 import { IoLeaf } from 'react-icons/io5';
 import { useNavigate } from 'react-router-dom';
@@ -9,8 +9,13 @@ import {
   loadGardenDashboard,
   completeReminder,
   uncompleteReminder,
+  computeGardenStats,
   
 } from '../services/GardenService.js';
+import { useLiveUserPlants } from '../../../hooks/useLiveUserPlants';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
+import usePlantLifecycleActions from '../hooks/usePlantLifecycleActions.jsx';
+import MyPlantsSection from '../components/MyPlantsSection.jsx';
 
 import { PlantListModal } from '../components/FeaturePlantCard.jsx';
 import { isReminderDone } from '../utils/gardenUtils.jsx';
@@ -26,7 +31,7 @@ export default function GardenDashboard() {
   const firstName   = displayName.split(' ')[1] || displayName.split(' ')[0];
 
   const [gardenData, setGardenData] = useState({
-    userPlants: [], featuredPlant: null, todayReminders: [],
+    userPlants: [], archivedPlants: [], featuredPlant: null, todayReminders: [],
     stats: { totalPlants: 0, healthScorePct: 100, healthyCount: 0, sickCount: 0, warningCount: 0 },
   });
   const [loading,          setLoading]          = useState(true);
@@ -38,6 +43,36 @@ export default function GardenDashboard() {
   // NEW: which plant the featured card is currently showing.
   // null = fall back to gardenData.featuredPlant (most recent).
   const [selectedPlant, setSelectedPlant] = useState(null);
+
+  // Every plant (active + archived) as last seen. Seeded by the first load, then kept current by a
+  // live listener, so archiving in another tab or device updates this page without a refresh.
+  const [livePlants, setLivePlants] = useState(null);
+  const allPlants = useMemo(
+    () => livePlants ?? [...gardenData.userPlants, ...(gardenData.archivedPlants || [])],
+    [livePlants, gardenData.userPlants, gardenData.archivedPlants],
+  );
+  const allRef = useRef(allPlants);
+  useEffect(() => { allRef.current = allPlants; }, [allPlants]);
+  useLiveUserPlants(userId, setLivePlants);
+
+  const activeList   = useMemo(() => allPlants.filter(isPlantActive), [allPlants]);
+  const archivedList = useMemo(
+    () => allPlants.filter((p) => !isPlantActive(p)).sort((a, b) => (b.archivedAt?.toMillis?.() ?? 0) - (a.archivedAt?.toMillis?.() ?? 0)),
+    [allPlants],
+  );
+  const stats = useMemo(() => computeGardenStats(activeList), [activeList]); // archived plants are not counted
+
+  // After a change was SAVED, show it right away (the live listener confirms it).
+  const handlePlantChanged = useCallback((kind, plant) => {
+    const base = allRef.current;
+    setLivePlants(kind === 'deleted'
+      ? base.filter((p) => p.id !== plant.id)
+      : base.map((p) => (p.id === plant.id ? { ...p, ...plant } : p)));
+    if (kind !== 'edited') setSelectedPlant(null);
+  }, []);
+
+  const actions = usePlantLifecycleActions({ userId, onChanged: handlePlantChanged });
+  const openPlant = useCallback((p) => navigate(`/plants/${p.plantId || p.id}?up=${p.id}`), [navigate]);
 
   const loadData = useCallback(async () => {
     if (!userId) return;
@@ -91,9 +126,11 @@ export default function GardenDashboard() {
 
   if (loading) return <FullPageLoader message="Garden is loading, please wait" />;
 
-  const { userPlants, featuredPlant, todayReminders, stats } = gardenData;
+  const userPlants     = activeList;
+  const todayReminders = visibleTasks(gardenData.todayReminders, allPlants); // no tasks of archived plants
+  const featuredPlant  = activeList[0] ?? null;
   const pendingCount   = todayReminders.filter((r) => !isReminderDone(r)).length;
-  const displayedPlant = selectedPlant || featuredPlant; // NEW
+  const displayedPlant = (selectedPlant && activeList.some((p) => p.id === selectedPlant.id)) ? selectedPlant : featuredPlant;
 
   return (
     <div className="bg-[#fbf8ff] min-h-screen text-[#1a1b22] antialiased overflow-x-hidden flex flex-col">
@@ -136,6 +173,19 @@ export default function GardenDashboard() {
           pendingCount={pendingCount}
           navigate={navigate}
           onPlantsClick={() => setShowPlantList(true)}
+        />
+
+        {/* ── Your plants: Active / Archived, with the action menu ── */}
+        <MyPlantsSection
+          activePlants={activeList}
+          archivedPlants={archivedList}
+          workingIds={actions.workingIds}
+          onView={openPlant}
+          onEdit={actions.requestEdit}
+          onStop={actions.requestStop}
+          onRestore={actions.restore}
+          onDelete={actions.requestDelete}
+          onAdd={() => setShowAddModal(true)}
         />
 
         {/* ── Main 2-col layout ────────────────────────────── */}
@@ -185,6 +235,7 @@ export default function GardenDashboard() {
       {showClimateModal && (
         <ClimateControlModal onClose={() => setShowClimateModal(false)} />
       )}
+      {actions.ui}
     </div>
   );
 }

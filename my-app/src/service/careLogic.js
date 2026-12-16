@@ -56,6 +56,9 @@ export function isReminderDone(r) {
   return r?.completed === true || r?.status === 'COMPLETED';
 }
 
+/** A task the system stopped because its plant left the garden. Not done, and never to be shown or announced. */
+export const isReminderCancelled = (r) => r?.status === 'CANCELLED' || r?.status === 'ARCHIVED';
+
 const validDays = (n) => Number.isFinite(Number(n)) && Number(n) > 0 && Number(n) <= 365;
 
 /**
@@ -193,7 +196,7 @@ export function isRainToday(current, daily = [], now = new Date()) {
  */
 export function wateringTasksToPostpone(reminders = [], now = new Date()) {
   return reminders.filter((r) => {
-    if (r?.type !== 'WATER' || isReminderDone(r)) return false;
+    if (r?.type !== 'WATER' || isReminderDone(r) || isReminderCancelled(r)) return false;
     const d = toDate(r.reminderDate);
     if (!d || !sameDay(d, now)) return false;
     return r.rainPostponedOn !== now.toDateString();
@@ -265,7 +268,7 @@ export function careLog(reminders = [], type) {
     .filter(Boolean)
     .sort((a, b) => b - a);
   const pending = ofType
-    .filter((r) => !isReminderDone(r))
+    .filter((r) => !isReminderDone(r) && !isReminderCancelled(r))
     .map((r) => toDate(r.reminderDate))
     .filter(Boolean)
     .sort((a, b) => a - b);
@@ -325,7 +328,9 @@ export function problemFollowUpNeeded(reminders = [], userPlantId) {
 /** Garden plants that still have no system-made care schedule. */
 export function plantsNeedingSchedule(userPlants = [], reminders = []) {
   const withAuto = new Set(reminders.filter((r) => r?.auto).map((r) => r.userPlantId));
-  return userPlants.filter((p) => p?.id && !p.careScheduleCreated && !withAuto.has(p.id));
+  // Archived plants (or plants being deleted) are never given a schedule.
+  const inactive = (p) => p?.archived === true || p?.status === 'ARCHIVED' || Boolean(p?.deletionState);
+  return userPlants.filter((p) => p?.id && !inactive(p) && !p.careScheduleCreated && !withAuto.has(p.id));
 }
 
 /**

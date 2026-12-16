@@ -153,6 +153,19 @@ export function readDoc(userId, col, id, fallback = null) {
 // Cache update from a successful server fetch
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * Forget documents that no longer exist (e.g. a plant deleted for good) so no screen can show them
+ * from the offline cache, and drop any queued write that targets them.
+ */
+export function dropFromCache(userId, col, ids = []) {
+  if (!userId || !ids.length) return;
+  const state = load(userId);
+  const gone = new Set(ids);
+  if (state.cache[col]) for (const id of gone) delete state.cache[col][id];
+  state.queue = state.queue.filter((op) => !(op.col === col && gone.has(op.id)));
+  save(userId, state);
+}
+
 export function upsertServerDocs(userId, col, docs) {
   if (!userId) return;
   const state = load(userId);

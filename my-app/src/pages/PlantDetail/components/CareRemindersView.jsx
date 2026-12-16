@@ -71,7 +71,7 @@ function CarePlanCard({ masterPlant, plantName, hasAutoTasks, onGenerate, genera
   );
 }
 
-export default function CareRemindersView({ reminders, userId, userPlantId, onRefresh, masterPlant, plantName }) {
+export default function CareRemindersView({ reminders, userId, userPlantId, onRefresh, masterPlant, plantName, archived = false }) {
   const [generating, setGenerating] = useState(false);
   const hasAutoTasks = reminders.some((r) => r.auto);
 
@@ -123,11 +123,20 @@ export default function CareRemindersView({ reminders, userId, userPlantId, onRe
   };
 
   useEffect(() => {
-    if (triedRef.current || !masterPlant?.id || !needsCareGuide(masterPlant)) return;
+    if (archived || triedRef.current || !masterPlant?.id || !needsCareGuide(masterPlant)) return; // an archived plant is never scheduled
     triedRef.current = true;
     fillGuide();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [masterPlant?.id]);
+
+  if (archived) {
+    return (
+      <div className="bg-white border border-[#c8c5ca] rounded-md p-6 text-sm text-[#47464a]">
+        <p className="font-semibold text-[#1a1b22]">Care is paused for this plant.</p>
+        <p className="mt-1">You stopped caring for it, so PlantAid is not scheduling tasks or reminders. Restore the plant to get a fresh care schedule. Its past care history is kept in the Progress tab.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300">

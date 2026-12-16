@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { Timestamp, FieldValue } from 'firebase-admin/firestore';
 import * as webpush from 'web-push';
 import { getAdminDb, AdminConfigError } from './firebaseAdmin.js';
+import { isPlantActive } from '../../src/algorithms/plantLifecycle.js';
 
 const docId = (s) => createHash('sha1').update(String(s)).digest('hex').slice(0, 28);
 const snapData = (d) => ({ id: d.id, ...d.data() });
@@ -38,7 +39,7 @@ export function createAdminStore(db = getAdminDb()) {
     },
     async getPlants(uid) {
       const snap = await db.collection('userPlants').where('userId', '==', uid).get();
-      return snap.docs.map(snapData).filter((p) => !p.archived);
+      return snap.docs.map(snapData).filter(isPlantActive);
     },
     async getPendingTasks(uid) {
       const snap = await db.collection('reminders').where('userId', '==', uid).where('completed', '==', false).get();
@@ -84,11 +85,21 @@ export function createAdminStore(db = getAdminDb()) {
       }
     },
 
-    /** Create a system task once (deterministic id). */
+    /**
+     * Create a system task once (deterministic id) - and only while its plant is still active.
+     * The plant is read inside the same transaction, so a plant archived a moment ago can not get a new task.
+     */
     async createTaskOnce(uid, key, data) {
+      const ref = db.collection('reminders').doc(docId(`${uid}:${key}`));
+      const plantRef = data.userPlantId ? db.collection('userPlants').doc(data.userPlantId) : null;
       try {
-        await db.collection('reminders').doc(docId(`${uid}:${key}`)).create({ ...data, userId: uid, createdAt: Timestamp.now() });
-        return true;
+        return await db.runTransaction(async (tx) => {
+          const [existing, plant] = await Promise.all([tx.get(ref), plantRef ? tx.get(plantRef) : null]);
+          if (existing.exists) return false;
+          if (plantRef && (!plant.exists || plant.data().userId !== uid || !isPlantActive({ id: plant.id, ...plant.data() }))) return false;
+          tx.create(ref, { ...data, userId: uid, createdAt: Timestamp.now() });
+          return true;
+        });
       } catch (err) {
         if (alreadyExists(err)) return false;
         throw err;
@@ -188,6 +199,24 @@ export function createAdminStore(db = getAdminDb()) {
     async getPlantOwner(plantId) {
       const d = await db.collection('userPlants').doc(plantId).get();
       return d.exists ? { id: d.id, ...d.data() } : null;
+    },
+    /** Start permanent deletion: from now on the plant counts as inactive everywhere (scheduler, weather, push). */
+    async markPlantDeleting(plantId) {
+      await db.collection('userPlants').doc(plantId).set({ status: 'ARCHIVED', archived: true, deletionState: 'DELETING', deletionStartedAt: Timestamp.now() }, { merge: true });
+    },
+    /** Delete up to `limit` documents matching the filters. Returns how many were deleted. */
+    async deleteWhere(col, filters, limit = 400) {
+      let q = db.collection(col);
+      for (const [field, op, value] of filters) q = q.where(field, op, value);
+      const snap = await q.limit(limit).get();
+      if (snap.empty) return 0;
+      const batch = db.batch();
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      return snap.size;
+    },
+    async deletePlant(plantId) {
+      await db.collection('userPlants').doc(plantId).delete();
     },
 
     // ── single-flight lock so overlapping scheduler calls cannot double-process ──

@@ -21,6 +21,7 @@ import { db } from '../../../firebase/firebase';
 import { markReminderDone } from '../../../service/careSchedule';
 import { getSeasonalTip } from '../utils/season';
 import { apiFetch } from '../../../service/apiClient';
+import { isPlantActive, visibleTasks } from '../../../algorithms/plantLifecycle';
 
 // All OpenWeatherMap traffic goes through our own /api/weather proxy: the key
 // stays on the server and identical requests are cached/shared there.
@@ -474,7 +475,7 @@ export async function fetchUpcomingReminders(userId) {
     where('userId', '==', userId),
     where('completed', '==', false),
     orderBy('reminderDate', 'asc'),
-    limit(2),
+    limit(30), // headroom: cancelled tasks of archived plants are dropped afterwards
   );
 
   const snap = await getDocs(q);
@@ -529,7 +530,7 @@ export async function fetchUserPlants(userId) {
   );
 
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(isPlantActive); // active garden only
 }
 
 
@@ -594,5 +595,13 @@ export async function loadDashboardData(userId) {
       fetchRecentJournals(userId, 3),
     ]);
 
-  return { userPlants, todayReminders, upcomingReminders, recentJournals };
+  // Tasks of archived plants, and cancelled tasks, never reach Daily Care / Upcoming.
+  const active = new Set(userPlants.map((p) => p.id));
+  const keep = (r) => !r.userPlantId || active.has(r.userPlantId);
+  return {
+    userPlants,
+    todayReminders: visibleTasks(todayReminders).filter(keep),
+    upcomingReminders: visibleTasks(upcomingReminders).filter(keep).slice(0, 2),
+    recentJournals,
+  };
 }

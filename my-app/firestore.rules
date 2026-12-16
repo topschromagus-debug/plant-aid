@@ -22,6 +22,17 @@ service cloud.firestore {
       return signedIn() && get(/databases/$(database)/documents/userPlants/$(plantId)).data.userId == request.auth.uid;
     }
 
+    // Plant lifecycle: a plant the user stopped caring for (status ARCHIVED / archived true) or
+    // that is being deleted (deletionState) can not receive NEW tasks. Old records without these
+    // fields count as active. A missing plant document is allowed so offline-created plants still sync.
+    function plantAcceptsTasks(plantId) {
+      return plantId == null || plantId == ''
+        || !exists(/databases/$(database)/documents/userPlants/$(plantId))
+        || (get(/databases/$(database)/documents/userPlants/$(plantId)).data.get('archived', false) != true
+            && get(/databases/$(database)/documents/userPlants/$(plantId)).data.get('status', 'ACTIVE') != 'ARCHIVED'
+            && get(/databases/$(database)/documents/userPlants/$(plantId)).data.get('deletionState', null) == null);
+    }
+
     // ── users ───────────────────────────────────────────────
     match /users/{uid} {
       allow read, create, update: if isOwner(uid);
@@ -49,7 +60,7 @@ service cloud.firestore {
     }
     match /reminders/{id} {
       allow read, delete: if ownsDoc();
-      allow create: if creatingOwn();
+      allow create: if creatingOwn() && plantAcceptsTasks(request.resource.data.get('userPlantId', ''));
       allow update: if ownsDoc() && keepsOwner();
     }
     match /journals/{id} {

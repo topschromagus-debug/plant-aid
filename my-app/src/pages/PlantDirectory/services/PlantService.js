@@ -14,13 +14,15 @@ import {
   getDocs,
   getDoc,
   addDoc,
-  deleteDoc,
   doc,
   Timestamp,
 } from 'firebase/firestore';
 
 import { db } from '../../../firebase/firebase';
-import { createCareSchedule, removeCareSchedule } from '../../../service/careSchedule';
+import { createCareSchedule } from '../../../service/careSchedule';
+import { getActiveUserId } from '../../../offline/offlineStore';
+import { isPlantActive } from '../../../algorithms/plantLifecycle';
+import { archivePlant, restorePlant } from '../../../service/plantLifecycle';
 
 
 // ─────────────────────────────────────────────────────────────
@@ -113,7 +115,7 @@ export async function fetchUserPlantsByUser(userId) {
  */
 export async function fetchAddedPlantIdSet(userId) {
   const userPlants = await fetchUserPlantsByUser(userId);
-  return new Set(userPlants.map((up) => up.plantId));
+  return new Set(userPlants.filter(isPlantActive).map((up) => up.plantId)); // archived plants are not "in the garden"
 }
 
 /**
@@ -133,8 +135,9 @@ export async function findUserPlant(userId, plantId) {
 
   const snap = await getDocs(q);
   if (snap.empty) return null;
-  const d = snap.docs[0];
-  return { id: d.id, ...d.data() };
+  // Prefer the active copy if the user has the same species twice (one archived, one active).
+  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return docs.find(isPlantActive) ?? docs[0];
 }
 
 
@@ -181,8 +184,8 @@ export async function addPlantToGarden(userId, plant) {
  * @returns {Promise<void>}
  */
 export async function removePlantFromGarden(userPlantId) {
-  await deleteDoc(doc(db, 'userPlants', userPlantId));
-  await removeCareSchedule(userPlantId);
+  // Not a hard delete any more: the plant is archived (history kept) and its open tasks are cancelled.
+  await archivePlant(getActiveUserId(), userPlantId);
 }
 
 /**
@@ -197,9 +200,13 @@ export async function removePlantFromGarden(userPlantId) {
 export async function togglePlantInGarden(userId, plant) {
   const existing = await findUserPlant(userId, plant.id);
 
-  if (existing) {
-    await removePlantFromGarden(existing.id);
+  if (existing && isPlantActive(existing)) {
+    await archivePlant(userId, existing.id);
     return { added: false, userPlantId: existing.id };
+  }
+  if (existing) {
+    await restorePlant(userId, existing.id); // adding a plant the user had archived brings it back
+    return { added: true, userPlantId: existing.id, restored: true };
   }
 
   const newId = await addPlantToGarden(userId, plant);

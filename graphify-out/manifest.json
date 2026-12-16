@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "my-app/api/_lib/firebaseAdmin.js": {
-    "mtime": 1797038151.5673294,
-    "seen": 1797039466.3299975,
-    "ast_hash": "2e50144d2cd9456aa678e84b3e4868d8",
+    "mtime": 1797047216.0358205,
+    "seen": 1797422662.8510008,
+    "ast_hash": "e6e2bcf5a42b0338e40dad868e29258b",
     "semantic_hash": ""
   },
   "my-app/api/_lib/http.js": {
@@ -42,15 +42,15 @@
     "semantic_hash": ""
   },
   "my-app/api/_lib/store.js": {
-    "mtime": 1797038151.5764923,
-    "seen": 1797039466.3300133,
-    "ast_hash": "410f2572e67706b55348ddd6c212c8ba",
+    "mtime": 1797422743.7858448,
+    "seen": 1797423129.3249328,
+    "ast_hash": "a1554af03aba4383676c4a8502cbbf29",
     "semantic_hash": ""
   },
   "my-app/api/_lib/tick.js": {
-    "mtime": 1797038151.5815625,
-    "seen": 1797039466.3300169,
-    "ast_hash": "32e28d03c044c3876d56a8a87452283e",
+    "mtime": 1797422743.787879,
+    "seen": 1797423129.3249419,
+    "ast_hash": "d6a3515be255bf5b36a0d3669c65a712",
     "semantic_hash": ""
   },
   "my-app/api/_lib/youtubeClient.js": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "my-app/api/cron/tick.js": {
-    "mtime": 1797038151.5880308,
-    "seen": 1797039466.330024,
-    "ast_hash": "bc3eeb37c220a33bb30fe16c70e82fe0",
+    "mtime": 1797047216.0393457,
+    "seen": 1797422662.8510623,
+    "ast_hash": "81c64567e9fdade65fa2c30b0253e81a",
     "semantic_hash": ""
   },
   "my-app/api/gemini.js": {
@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "my-app/api/push.js": {
-    "mtime": 1797038151.6312883,
-    "seen": 1797039466.3300343,
-    "ast_hash": "c00c24cc98690853546a21f9b6d1746e",
+    "mtime": 1797049538.443535,
+    "seen": 1797422662.8510795,
+    "ast_hash": "228ed251698875459bc91fd4efb32520",
     "semantic_hash": ""
   },
   "my-app/api/weather.js": {
@@ -114,15 +114,15 @@
     "semantic_hash": ""
   },
   "my-app/package.json": {
-    "mtime": 1797038151.6569505,
-    "seen": 1797039466.3300898,
-    "ast_hash": "64633a9ec36b03ffe5ef362426c0ded9",
+    "mtime": 1797046839.9092352,
+    "seen": 1797422662.8511527,
+    "ast_hash": "65c04b701adf8234a9735cc862ed30f9",
     "semantic_hash": ""
   },
   "my-app/public/notification-sw.js": {
-    "mtime": 1797038151.6569505,
-    "seen": 1797039466.330097,
-    "ast_hash": "7a80a17ce4e628a218314aab964d0d4f",
+    "mtime": 1797047307.4567509,
+    "seen": 1797422662.8511605,
+    "ast_hash": "dc765e3c7d73f3de4b5860040181f29c",
     "semantic_hash": ""
   },
   "my-app/scripts/build-ph-locations.cjs": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "my-app/src/algorithms/notificationPolicy.js": {
-    "mtime": 1797038151.6710546,
-    "seen": 1797039466.3301365,
-    "ast_hash": "6fcbaf4f0ce52515e83e5037079a9f09",
+    "mtime": 1797049445.63733,
+    "seen": 1797422662.8512046,
+    "ast_hash": "bd2f53d4d814680d31bf6f8cb6d96a93",
     "semantic_hash": ""
   },
   "my-app/src/algorithms/pixels.js": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "my-app/src/algorithms/weatherScheduling.js": {
-    "mtime": 1797038151.677299,
-    "seen": 1797039466.3301728,
-    "ast_hash": "b503957ca0ae0b30818e5d9716492da0",
+    "mtime": 1797422743.797902,
+    "seen": 1797423129.3312147,
+    "ast_hash": "789c85447ff810f6b67ef0802645df00",
     "semantic_hash": ""
   },
   "my-app/src/components/CameraSheet.jsx": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "my-app/src/offline/offlineStore.js": {
-    "mtime": 1797037952.8577547,
-    "seen": 1797039466.330345,
-    "ast_hash": "b08fa96887cd7cfca6188dbbbcc9eefa",
+    "mtime": 1797422743.802403,
+    "seen": 1797423129.3315265,
+    "ast_hash": "fa6a5ddaa954b352441d1ef50f3cd99b",
     "semantic_hash": ""
   },
   "my-app/src/pages/Auth/ForgotPassword/page/ForgotPassword.jsx": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/DashboardToday/services/DashboardServices.js": {
-    "mtime": 1797038151.706895,
-    "seen": 1797039466.3304198,
-    "ast_hash": "3d21386d181fd5d071e20e323caa730c",
+    "mtime": 1797422743.8044138,
+    "seen": 1797423129.3316538,
+    "ast_hash": "d0fd61e75db79d3d634f1204cf4cb65c",
     "semantic_hash": ""
   },
   "my-app/src/pages/DashboardToday/utils/reminderUtils.jsx": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/components/FeaturePlantCard.jsx": {
-    "mtime": 1797039065.3845308,
-    "seen": 1797039466.3305442,
-    "ast_hash": "9c1378dffc8787e242e41e50a9d6790a",
+    "mtime": 1797422743.8074517,
+    "seen": 1797423129.3319144,
+    "ast_hash": "7c1f7bf607c795b717e8e88b81df6bc6",
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/components/QuickActions.jsx": {
@@ -792,15 +792,15 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/page/GardenDashboard.jsx": {
-    "mtime": 1797037952.890134,
-    "seen": 1797039466.3305671,
-    "ast_hash": "21ac42a3751ec034aa3380475ca939c6",
+    "mtime": 1797422743.8101957,
+    "seen": 1797423129.3319652,
+    "ast_hash": "73cb7192643efbdd738530f8567e92e1",
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/services/GardenService.js": {
-    "mtime": 1797038151.7343814,
-    "seen": 1797039466.330571,
-    "ast_hash": "58c11078945b269a67a3202d952cf68b",
+    "mtime": 1797422743.812921,
+    "seen": 1797423129.3319798,
+    "ast_hash": "b3fbcf220bcc59e309c117b15dbc002a",
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/utils/gardenUtils.jsx": {
@@ -906,9 +906,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/GrowthJourney/services/GrowthJourneyService.js": {
-    "mtime": 1797038151.739458,
-    "seen": 1797039466.330673,
-    "ast_hash": "6c3b2a01762bb95c994b32becdcf4ff6",
+    "mtime": 1797422743.815457,
+    "seen": 1797423129.3320873,
+    "ast_hash": "fa2666cc21b4b1385d25e13cb1256332",
     "semantic_hash": ""
   },
   "my-app/src/pages/HistoryLogs/components/BackButton.jsx": {
@@ -1026,9 +1026,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/JournalLogBook/services/JournalEntryService.js": {
-    "mtime": 1797031436.577358,
-    "seen": 1797036255.9770656,
-    "ast_hash": "8ce13a9d8bdff9e28fcbe960ab0fdbd0",
+    "mtime": 1797422743.816487,
+    "seen": 1797423129.3322084,
+    "ast_hash": "a11326ebf8f5202bd0d0689635518b65",
     "semantic_hash": ""
   },
   "my-app/src/pages/JournalLogBook/services/JournalService.js": {
@@ -1050,9 +1050,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDetail/components/CareRemindersView.jsx": {
-    "mtime": 1797037952.9137616,
-    "seen": 1797039466.3307629,
-    "ast_hash": "321cd16ed07aa5bb9fa0c3395f890993",
+    "mtime": 1797422743.8185205,
+    "seen": 1797423129.3322377,
+    "ast_hash": "d3e0a767dcc0a38a24f0e03aa3f701ea",
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDetail/components/JournalLogsView.jsx": {
@@ -1104,9 +1104,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDetail/page/PlantDetail.jsx": {
-    "mtime": 1797038151.7466924,
-    "seen": 1797039466.3308039,
-    "ast_hash": "4fcb36c3d2ee4b186c93534d1a761ec6",
+    "mtime": 1797422743.821371,
+    "seen": 1797423129.3323002,
+    "ast_hash": "e09a124687288743be6c66b0a4cf0e0d",
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDetail/services/PlantDetailService.js": {
@@ -1182,9 +1182,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDirectory/services/PlantService.js": {
-    "mtime": 1797037952.9228282,
-    "seen": 1797039466.3308535,
-    "ast_hash": "92e25fa6aa1b37005d30536fe4f83828",
+    "mtime": 1797422743.8233798,
+    "seen": 1797423129.3323793,
+    "ast_hash": "08d40bf5d9df0718e233535a26d5d1bf",
     "semantic_hash": ""
   },
   "my-app/src/pages/PlantDirectory/utils/plantUtil.jsx": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/Profile/services/ProfileService.js": {
-    "mtime": 1797031436.9962666,
-    "seen": 1797036255.9771261,
-    "ast_hash": "5c77a7921f8acd910597f6f390185d0e",
+    "mtime": 1797422743.8233798,
+    "seen": 1797423129.332428,
+    "ast_hash": "694d87c76f78743185a53c04eca7722b",
     "semantic_hash": ""
   },
   "my-app/src/pages/RemindersChecklist/components/AddReminderModal.jsx": {
@@ -1278,9 +1278,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/RemindersChecklist/services/ReminderService.js": {
-    "mtime": 1797037952.926847,
-    "seen": 1797039466.330914,
-    "ast_hash": "40ca967cb3bdd655da9b237868bc7e87",
+    "mtime": 1797422743.8357086,
+    "seen": 1797423129.33247,
+    "ast_hash": "968f935cd49e41acdcca2d929612b365",
     "semantic_hash": ""
   },
   "my-app/src/pages/RemindersChecklist/utils/date.js": {
@@ -1344,9 +1344,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/Setting/components/NotificationsModal.jsx": {
-    "mtime": 1797038151.7563133,
-    "seen": 1797039466.3309617,
-    "ast_hash": "e1ab23b0f8126bccf73a24aeaa690dc2",
+    "mtime": 1797049557.6926894,
+    "seen": 1797422662.8522694,
+    "ast_hash": "f987e8d5de67d703af0d18a798c10a07",
     "semantic_hash": ""
   },
   "my-app/src/pages/Setting/components/ProfileModal.jsx": {
@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/Setting/services/Setting.js": {
-    "mtime": 1797039123.5731635,
-    "seen": 1797039466.3309925,
-    "ast_hash": "d31648aae5ce1185f5b894a7725123d5",
+    "mtime": 1797049538.4445393,
+    "seen": 1797422662.8523085,
+    "ast_hash": "9e078ceef786779a1567800fb5deff39",
     "semantic_hash": ""
   },
   "my-app/src/pages/Setting/utils/weather.js": {
@@ -1464,9 +1464,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/TaskManagement/services/TaskManagerService.js": {
-    "mtime": 1797037952.9551208,
-    "seen": 1797039466.3310378,
-    "ast_hash": "d0420cabbf5861abb0f5fd43d4b5727c",
+    "mtime": 1797422743.8357086,
+    "seen": 1797423129.3326867,
+    "ast_hash": "17ac44599e49401f346350aad16ba2ed",
     "semantic_hash": ""
   },
   "my-app/src/pages/TipSlider/components/AllTipsGrid.jsx": {
@@ -1584,9 +1584,9 @@
     "semantic_hash": ""
   },
   "my-app/src/pages/UpcomingPreview/services/UpcomingService.js": {
-    "mtime": 1797037952.9647431,
-    "seen": 1797039466.331116,
-    "ast_hash": "23c2fff6925c3db116c734b3c29a1601",
+    "mtime": 1797422743.8357086,
+    "seen": 1797423129.3328114,
+    "ast_hash": "8b2aa29608299c25cd10bd12dc09e637",
     "semantic_hash": ""
   },
   "my-app/src/scan/AnnotatedImage.jsx": {
@@ -1638,15 +1638,15 @@
     "semantic_hash": ""
   },
   "my-app/src/service/careLogic.js": {
-    "mtime": 1797037916.6705747,
-    "seen": 1797039466.3311937,
-    "ast_hash": "e27ede95f2ca1685a1d4f5577671490c",
+    "mtime": 1797422743.8433814,
+    "seen": 1797423129.3358295,
+    "ast_hash": "96eefebd678f45f24a0268eda711fe05",
     "semantic_hash": ""
   },
   "my-app/src/service/careSchedule.js": {
-    "mtime": 1797037916.671576,
-    "seen": 1797039466.3311977,
-    "ast_hash": "70338569bd6cfd5eccf0ca165ad06971",
+    "mtime": 1797422743.8453982,
+    "seen": 1797423129.3358366,
+    "ast_hash": "d8b30f47b132ee846cf063ade0a454df",
     "semantic_hash": ""
   },
   "my-app/src/service/geminiModels.js": {
@@ -1674,15 +1674,15 @@
     "semantic_hash": ""
   },
   "my-app/src/service/notificationService.js": {
-    "mtime": 1797038859.3859975,
-    "seen": 1797039466.3312356,
-    "ast_hash": "f508c902cbc7ed84906c00aef2238537",
+    "mtime": 1797422743.848673,
+    "seen": 1797423129.3360355,
+    "ast_hash": "a20c04da116a9b1f4432fa8c97cffa51",
     "semantic_hash": ""
   },
   "my-app/src/service/phoneNotify.js": {
-    "mtime": 1797037916.6765745,
-    "seen": 1797039466.331243,
-    "ast_hash": "a70428b2a402539a5831b1a50455a708",
+    "mtime": 1797422743.8506894,
+    "seen": 1797423129.3360622,
+    "ast_hash": "8986aa1785e2edbd6720d044793061e1",
     "semantic_hash": ""
   },
   "my-app/src/service/plantProblems.js": {
@@ -1692,9 +1692,9 @@
     "semantic_hash": ""
   },
   "my-app/src/service/pushClient.js": {
-    "mtime": 1797038151.796594,
-    "seen": 1797039466.33125,
-    "ast_hash": "cc736f6415dd98798f8f493bff18db19",
+    "mtime": 1797048671.0668902,
+    "seen": 1797422662.8525577,
+    "ast_hash": "4c91b9c9cc757105af6ad77af4c0c844",
     "semantic_hash": ""
   },
   "my-app/src/service/scanPhotos.js": {
@@ -1704,9 +1704,9 @@
     "semantic_hash": ""
   },
   "my-app/src/service/weatherAdapt.js": {
-    "mtime": 1797038151.8005931,
-    "seen": 1797039466.3312604,
-    "ast_hash": "f4dd96187d46e5a5b382311eb6208fb5",
+    "mtime": 1797422743.8531911,
+    "seen": 1797423129.3360927,
+    "ast_hash": "0ad63d5f2eb6536beb88384519562448",
     "semantic_hash": ""
   },
   "my-app/src/service/weatherLogic.js": {
@@ -1764,9 +1764,9 @@
     "semantic_hash": ""
   },
   "my-app/tests/helpers/fakeStore.js": {
-    "mtime": 1797038151.815237,
-    "seen": 1797039466.3313127,
-    "ast_hash": "5cb745610642c4c983bc9e8cca3faa22",
+    "mtime": 1797422743.855707,
+    "seen": 1797423129.3361754,
+    "ast_hash": "4b98eab80600be89f4081f706fd1ebd0",
     "semantic_hash": ""
   },
   "my-app/tests/helpers/synth.js": {
@@ -1782,21 +1782,21 @@
     "semantic_hash": ""
   },
   "my-app/tests/proxies.test.js": {
-    "mtime": 1797038151.825904,
-    "seen": 1797039466.331327,
-    "ast_hash": "b5b1fd1629a5c253a799af79e0177854",
+    "mtime": 1797047237.5256712,
+    "seen": 1797422662.8526552,
+    "ast_hash": "08e2e7d7df29d2f4b24196d0c3002245",
     "semantic_hash": ""
   },
   "my-app/tests/tick.test.js": {
-    "mtime": 1797038151.8289063,
-    "seen": 1797039466.3313408,
-    "ast_hash": "3f60d4fd306ea4ecec6abd280cf9d6ea",
+    "mtime": 1797048738.9467776,
+    "seen": 1797422662.8526802,
+    "ast_hash": "814abe0de42e8d6e965a3066759fe042",
     "semantic_hash": ""
   },
   "my-app/tests/weatherScheduling.test.js": {
-    "mtime": 1797038151.829904,
-    "seen": 1797039466.3313444,
-    "ast_hash": "f1d98bdab307f8b1caab1ea3ea99bc85",
+    "mtime": 1797048693.6359115,
+    "seen": 1797422662.8526876,
+    "ast_hash": "342dc6cbc90f894579a2336cc58d08bc",
     "semantic_hash": ""
   },
   "my-app/tests/youtube.test.js": {
@@ -1806,9 +1806,9 @@
     "semantic_hash": ""
   },
   "my-app/vercel.json": {
-    "mtime": 1797038151.8309102,
-    "seen": 1797039466.3313525,
-    "ast_hash": "7c845df3823b8e5556cc59d0c06e4206",
+    "mtime": 1797044365.0737994,
+    "seen": 1797422662.8527007,
+    "ast_hash": "79140ef7553d005fee01db3519820f53",
     "semantic_hash": ""
   },
   "my-app/vite.config.js": {
@@ -1830,15 +1830,15 @@
     "semantic_hash": ""
   },
   "my-app/docs/ALGORITHMS.md": {
-    "mtime": 1797042731.7218113,
-    "seen": 1797042791.5991368,
-    "ast_hash": "e914075b22fdc27393a63d9ecc7133b0",
+    "mtime": 1797422743.7898908,
+    "seen": 1797423129.3362794,
+    "ast_hash": "5d694d1f28b99ec186288b881d2140cb",
     "semantic_hash": ""
   },
   "my-app/docs/DEPLOYMENT.md": {
-    "mtime": 1797038151.6413333,
-    "seen": 1797039466.3313756,
-    "ast_hash": "e3225a704f97c71d4705378ecdffabc1",
+    "mtime": 1797047463.904896,
+    "seen": 1797422662.852726,
+    "ast_hash": "d181d04103dedf506c4e66ee2c9eea1b",
     "semantic_hash": ""
   },
   "my-app/index.html": {
@@ -1968,9 +1968,9 @@
     "semantic_hash": ""
   },
   "my-app/src/components/ConfirmDialog.jsx": {
-    "mtime": 1797037914.780276,
-    "seen": 1797039466.3301797,
-    "ast_hash": "24e6ee4a96437cef7044fcc01591fa21",
+    "mtime": 1797422743.79891,
+    "seen": 1797423129.3312237,
+    "ast_hash": "5f0044ad530825758c08650bbbe63884",
     "semantic_hash": ""
   },
   "my-app/src/components/NotificationSoundController.jsx": {
@@ -2013,12 +2013,6 @@
     "mtime": 1797037914.8374555,
     "seen": 1797039466.330529,
     "ast_hash": "e5b0a82e10115b108531788bd505cfbc",
-    "semantic_hash": ""
-  },
-  "my-app/src/pages/GardenDashboard/services/removeUserPlant.js": {
-    "mtime": 1797037914.8434553,
-    "seen": 1797039466.3305743,
-    "ast_hash": "ff4918602ee5292843527b124242bcc7",
     "semantic_hash": ""
   },
   "my-app/src/pages/GardenDashboard/utils/scanToGarden.js": {
@@ -2118,9 +2112,9 @@
     "semantic_hash": ""
   },
   "my-app/tests/scannerViewport.test.js": {
-    "mtime": 1797042361.5674193,
-    "seen": 1797042791.5990899,
-    "ast_hash": "d0ef04c8668d947ec4856cfb13e57335",
+    "mtime": 1797042796.891639,
+    "seen": 1797422662.8526714,
+    "ast_hash": "b158c8365a86b0ffaecad4700c5d6011",
     "semantic_hash": ""
   },
   "my-app/crawl-results.txt": {
@@ -2339,10 +2333,220 @@
     "ast_hash": "1d0b899a470f3343ef566390060a3be2",
     "semantic_hash": ""
   },
+  "my-app/api/_lib/device.js": {
+    "mtime": 1797044392.8147454,
+    "seen": 1797422662.8509626,
+    "ast_hash": "72e524e6a8be1bf87ba48481d8fc9fad",
+    "semantic_hash": ""
+  },
+  "my-app/api/_lib/plantCleanup.js": {
+    "mtime": 1797422744.003505,
+    "seen": 1797423129.324914,
+    "ast_hash": "c3261912818b9e4dadff1b78d0ee1f8b",
+    "semantic_hash": ""
+  },
+  "my-app/api/_lib/pushTests.js": {
+    "mtime": 1797049538.4415305,
+    "seen": 1797422662.8510323,
+    "ast_hash": "40c9cedad6d51532c9cd96c4243f0ab1",
+    "semantic_hash": ""
+  },
+  "my-app/api/_lib/subscription.js": {
+    "mtime": 1797047215.7543204,
+    "seen": 1797422662.8510501,
+    "ast_hash": "4537546480ba953054437553114c2d54",
+    "semantic_hash": ""
+  },
+  "my-app/api/plant.js": {
+    "mtime": 1797422744.0045059,
+    "seen": 1797423129.3308983,
+    "ast_hash": "e19fa9551fc6bfe9e0a89f751696b26c",
+    "semantic_hash": ""
+  },
+  "my-app/e2e/garden-lifecycle.spec.js": {
+    "mtime": 1797422744.0055048,
+    "seen": 1797423129.330999,
+    "ast_hash": "eafc7a96a866f6112963b11c059a6715",
+    "semantic_hash": ""
+  },
+  "my-app/e2e/harness/garden.jsx": {
+    "mtime": 1797422771.9529305,
+    "seen": 1797423129.3310094,
+    "ast_hash": "38380bd1c36a1e343e4100da83fd814a",
+    "semantic_hash": ""
+  },
+  "my-app/src/algorithms/plantLifecycle.js": {
+    "mtime": 1797422744.0100503,
+    "seen": 1797423129.3311799,
+    "ast_hash": "40923f9539c46691ae057368a0563d02",
+    "semantic_hash": ""
+  },
+  "my-app/src/components/PlantActionMenu.jsx": {
+    "mtime": 1797423046.3869643,
+    "seen": 1797423129.3313227,
+    "ast_hash": "f1d4cc2050a1c26294bd87853081a9ec",
+    "semantic_hash": ""
+  },
+  "my-app/src/pages/GardenDashboard/components/EditPlantDialog.jsx": {
+    "mtime": 1797422744.0130515,
+    "seen": 1797423129.3319104,
+    "ast_hash": "8866b2d10e952a21cb6f50bf13c96f50",
+    "semantic_hash": ""
+  },
+  "my-app/src/pages/GardenDashboard/components/MyPlantsSection.jsx": {
+    "mtime": 1797422744.0130515,
+    "seen": 1797423129.3319182,
+    "ast_hash": "5a25a5be2731292c8c9a645beb4b4d1f",
+    "semantic_hash": ""
+  },
+  "my-app/src/pages/GardenDashboard/hooks/usePlantLifecycleActions.jsx": {
+    "mtime": 1797422744.0171034,
+    "seen": 1797423129.3319612,
+    "ast_hash": "5e3526bac5d0472cecb216fd9a291a77",
+    "semantic_hash": ""
+  },
+  "my-app/src/pages/Setting/components/PushPanel.jsx": {
+    "mtime": 1797049557.694691,
+    "seen": 1797422662.8522778,
+    "ast_hash": "2f3f58ba984094d9c7cfbfd46e454c2c",
+    "semantic_hash": ""
+  },
+  "my-app/src/service/plantLifecycle.js": {
+    "mtime": 1797422744.0186245,
+    "seen": 1797423129.3360686,
+    "ast_hash": "289b9b4b6e92557e28c4b0890c56873e",
+    "semantic_hash": ""
+  },
+  "my-app/tests/plantLifecycle.test.js": {
+    "mtime": 1797422744.0527544,
+    "seen": 1797423129.3361943,
+    "ast_hash": "6a041762422de2ee98bac21fc053b42e",
+    "semantic_hash": ""
+  },
+  "my-app/tests/pushTests.test.js": {
+    "mtime": 1797049557.899549,
+    "seen": 1797422662.8526585,
+    "ast_hash": "7eba65050ef02066803010c2f0f906a0",
+    "semantic_hash": ""
+  },
+  "my-app/tests/weatherEnv.test.js": {
+    "mtime": 1797049517.6785178,
+    "seen": 1797422662.8526838,
+    "ast_hash": "4d85d6b28d871b17a0a917733dbbf8ae",
+    "semantic_hash": ""
+  },
+  "my-app/tests/webPush.test.js": {
+    "mtime": 1797048166.0190005,
+    "seen": 1797422662.852692,
+    "ast_hash": "e4d9abf6f818619d4d60b2798eb04157",
+    "semantic_hash": ""
+  },
+  "my-app/e2e/harness/garden.html": {
+    "mtime": 1797422744.0060134,
+    "seen": 1797423129.336299,
+    "ast_hash": "f19f4e4ca1a93d53ebaaaf4096f4c1a9",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-dark-1280.png": {
+    "mtime": 1797423071.360886,
+    "seen": 1797423129.336601,
+    "ast_hash": "80e8213590d0396087968c1fac49fe87",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-dark-1920.png": {
+    "mtime": 1797423072.9332917,
+    "seen": 1797423129.3366094,
+    "ast_hash": "9b0335963e89f9bdbecb4402e068206a",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-dark-360.png": {
+    "mtime": 1797423069.3527355,
+    "seen": 1797423129.3366132,
+    "ast_hash": "2baaa9ffa5cf7f5e02355067aaef40eb",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-dark-768.png": {
+    "mtime": 1797423070.2465289,
+    "seen": 1797423129.3366168,
+    "ast_hash": "fc6d8495353e1dd048d616ca3da7496c",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-light-1280.png": {
+    "mtime": 1797423066.477144,
+    "seen": 1797423129.3366203,
+    "ast_hash": "70d6a3033bf076bc441ea0d7ac757a1b",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-light-1920.png": {
+    "mtime": 1797423067.8557384,
+    "seen": 1797423129.3366237,
+    "ast_hash": "f43da373af715d2a029ed50de23bdf45",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-light-360.png": {
+    "mtime": 1797423064.0469558,
+    "seen": 1797423129.3366268,
+    "ast_hash": "895db4d63004e9adfd9f37c598d2dab0",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-menu-light-768.png": {
+    "mtime": 1797423065.2878728,
+    "seen": 1797423129.3366303,
+    "ast_hash": "a5860e7aed5616285c2f2ed68ceee965",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-dark-1280.png": {
+    "mtime": 1797423071.7921293,
+    "seen": 1797423129.3366337,
+    "ast_hash": "3d21da7b46e403df0e3f42ea6bef409f",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-dark-1920.png": {
+    "mtime": 1797423073.4519472,
+    "seen": 1797423129.336637,
+    "ast_hash": "19cb4d2202d4e58da2a08c5676650c77",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-dark-360.png": {
+    "mtime": 1797423069.5580027,
+    "seen": 1797423129.3366506,
+    "ast_hash": "c62736531b1242053158bdec1e348adb",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-dark-768.png": {
+    "mtime": 1797423070.6148112,
+    "seen": 1797423129.3366542,
+    "ast_hash": "c39f9328f584d79f1d0eefd319549043",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-light-1280.png": {
+    "mtime": 1797423066.9187984,
+    "seen": 1797423129.336657,
+    "ast_hash": "9887e8b366fbc5d9da2665715da53e37",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-light-1920.png": {
+    "mtime": 1797423068.396829,
+    "seen": 1797423129.3366604,
+    "ast_hash": "5d0021abc47a30f42d3e0c58f3e89c7f",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-light-360.png": {
+    "mtime": 1797423064.4321556,
+    "seen": 1797423129.3366644,
+    "ast_hash": "84bd2f5a23d1aa3640f0937b3bf54b9c",
+    "semantic_hash": ""
+  },
+  "my-app/theme-report/garden-stop-light-768.png": {
+    "mtime": 1797423065.6687596,
+    "seen": 1797423129.3366683,
+    "ast_hash": "02d03a8c730b85bad3b9340188ec921f",
+    "semantic_hash": ""
+  },
   "my-app/package-lock.json": {
-    "mtime": 1797038151.6549416,
-    "seen": 1797039466.3315225,
-    "ast_hash": "f5a7c97729862406ab8f012300f5538d",
+    "mtime": 1797046840.2889254,
+    "seen": 1797422662.8535235,
+    "ast_hash": "94ebf52f6f302745de79a6554dd19d35",
     "semantic_hash": ""
   }
 }
